@@ -26,7 +26,6 @@ export async function open(page, { w = 3440, h = 1440, dpr = 1, args = [], still
         'water run': () => { go('water'); run(4, { hold: true, x: 0.1, y: 0.1 }) },
         'years near': () => { go('ship'); run(0.2); const q = film.PLACES.find((p) => p.id === 'water').mesh.position; film.P.copy(film.START).lerp(q, 0.72); const v = film.P.clone().sub(q); Object.assign(film.ch, { yaw: Math.atan2(v.x, v.z), pitch: 0, speed: 0, t: 12 }); run(1) },
         'earth below': () => { go('ship'); run(0.2); Object.assign(film.ch, { pitch: -0.9, speed: 0, t: 12 }); run(0.5) },
-        'updraft': () => { go('city'); run(0.1); at(1010, 60, 700, 0, 0.1, 5); run(1.5) },
         'home far': () => { go('home'); run(6.5); run(1.6, { hold: true }) }, 'home near': () => { go('home'); run(6.5); run(20, { hold: true, until: () => film.ch.stage === 'near' }); run(1.5) }, 'home screen': () => { go('home'); run(6.5); run(20, { hold: true, until: () => film.ch.stage === 'say' }); run(1) },
       }
       for (const id of Object.keys(film.worlds)) S['in ' + id] = inside(id)

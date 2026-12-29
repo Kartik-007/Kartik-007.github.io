@@ -1,13 +1,13 @@
 // Every word on screen, the facts, and the notes for whoever is judging this version. Draft copy.
 export const LINES = {
   dark: ['Put your headphones on.', 'Then knock three times.'], heard: 'He heard you. He’s knocking back.',
-  window: 'He wants to know who’s there.', city: 'He’ll follow the light. You’re the light.', cityRings: 'Fly through a ring to step inside something he built.', cityUp: 'When you’re ready, follow the snow that falls upwards.',
+  window: 'He wants to know who’s there.', city: 'He’ll follow the light. You’re the light.', cityRings: 'Fly through a ring to step inside something he built.', cityUp: 'When you’re ready, fly up. Space is right above you.',
   climb: 'The snow has stopped falling.', ship: 'Earth is below you. Everything else is ahead.', roam: 'Go anywhere you like.', leave: 'When you’ve seen enough, fly to the black hole.', water: 'Time runs faster here.', now: 'This is now.', curl: '',
   canyon: 'Most of what you send out, you never hear about again.', look: 'You just watch it go.', let: 'Let go.',
   black: 'But light that gets this close goes all the way round.', back: 'Look far enough, and you see the back of your own head.', home: 'That light is you.', through: 'You were the knock.', say: 'He’s listening. Say something.',
 }
 export const HINTS = {
-  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Fly into the rising snow, or click Up to space', hold: 'Hold', wind: 'You’re the sun. Hold to make the years pass.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', let: 'Take your finger off the button', fall: 'Hold to fall faster', near: 'Hold to come closer', back: 'Move your light around',
+  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Point up and hold to leave, or click Up to space', hold: 'Hold', wind: 'You’re the sun. Hold to make the years pass.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', let: 'Take your finger off the button', fall: 'Hold to fall faster', near: 'Hold to come closer', back: 'Move your light around',
 }
 export const YEARS = [
   { m: 0, x: -7.5, name: 'UIUC', lines: ['Computer science', 'with honors'], when: '2019 to 2023' },
@@ -34,7 +34,7 @@ export const CHAPTERS = [
 ]
 export const NOTES = {
   room: { play: 'Knock on different things. Each material sounds different. Your rhythm becomes the melody for the rest of the film. Then look around: the books, ball, plant, lamp and screen all answer.', later: 'More of your favourite books on the shelf. The bed is still a guess.', judge: 'Do you want to touch things? Can you see that he’s curious?' },
-  city: { play: 'Fly anywhere. Windows wake up as you pass. Two rings lead into projects. The snow that falls upwards is the way out: fly into it and it carries you up.', later: 'The full detail of your Christmas map, redrawn in this style.', judge: 'Do you feel in control? Is it fun to just fly?' },
+  city: { play: 'Fly anywhere. Windows wake up as you pass. Two rings lead into projects. To move on, fly up from anywhere, or click Up to space.', later: 'The full detail of your Christmas map, redrawn in this style.', judge: 'Do you feel in control? Is it fun to just fly?' },
   climb: { play: 'The snow stops, falls upwards, and becomes the stars.', later: 'More time looking down at the city.', judge: 'Does the snow turning into stars land without being explained?' },
   water: { play: 'Your cursor is the sun. Hold and the years pass, or circle to wind them by hand. Each turn is a year, and every month plays one note. Turn backwards to go back.', later: 'A real moment from each job in place of the stones.', judge: 'Does your career read clearly this way?' },
   ship: { play: 'Fly anywhere. Earth is below, the ship with his projects on the left, the years of his career on the right, and the black hole ahead starts the ending. Point at one and keep holding, or click its name. Arrows at the edge show what’s out of sight. Each place you visit adds a part to the music and lights up on the ship.', later: 'More rooms as you build more things.', judge: 'Do you feel free without feeling lost?' },

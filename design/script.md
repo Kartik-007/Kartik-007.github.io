@@ -29,9 +29,9 @@ Let go at any time and he finishes what he's doing, then waits.
 - He'll follow the light. You're the light.
 - *(prompt)* Move to steer. Hold to fly.
 - Fly through a ring to step inside something he built.
-- A column of snow that falls upwards stands over the city from the start. Fly into it and it carries you up.
-- *(sign, always in view)* Up to space / Follow the rising snow → Let it carry you
-- When you're ready, follow the snow that falls upwards.
+- Fly anywhere for as long as you like. Going up from any spot leads to space, and the snow starts to rise as you do.
+- *(sign, always in view)* Up to space / Fly up when you’re ready → Keep going
+- When you're ready, fly up. Space is right above you.
 
 ## 3. Leaving Earth
 - The snow has stopped falling.

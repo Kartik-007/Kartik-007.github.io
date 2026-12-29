@@ -11,7 +11,7 @@ import { makeEarth, makeYears } from './planets.js'
 import { makeWorlds } from './worlds.js'
 import { makeShip } from './ship.js'
 import { makeCursor } from './cursor.js'
-import { makeUpdraft, makeSigns } from './guide.js'
+import { makeSigns } from './guide.js'
 import { clamp, lerp, ss, damp, TAU } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
 import { READS, LINES, HINTS, MONTHS, monthName, PROJECTS, CHAPTERS, NOTES } from './story.js'
@@ -30,10 +30,13 @@ const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quat
 const youRoom = visitorLight({ size: 0.42, power: 1, cast: true }), youA = visitorLight({ size: 2.4, power: 30 }), youB = visitorLight({ size: 2.4, power: 30 })
 room.group.add(youRoom); const keyA = new THREE.DirectionalLight(0xffffff, 0), fillA = new THREE.AmbientLight(0xffffff, 0); keyA.position.set(-0.5, 0.9, 0.7)
 A.add(room.group, snow.points, youA, keyA, fillA)
-canyon.group.position.set(0, R0, Z_END - 12); canyon.group.visible = false; hole.centre.set(0, R0, Z_END - 1560); hole.scale = 60; // Space, as you see it coming up from Earth: Earth under you, the ship on the left, the years on the right, and the black hole straight ahead with nothing in the way.
-const HUB = V(0, R0, Z_END + 260), START = V(0, 46, 330).add(HUB), SHIP = V(-196, 6, -70).add(HUB), OPEN_SPACE = V(130, 0, -210).add(HUB); ship.group.position.copy(SHIP); ship.group.rotation.y = 0.2; ship.group.updateMatrixWorld(true)
+const GATE = Z_END - 600 // where the last flight, to the black hole, begins: well past everything else there is to visit
+canyon.group.position.set(0, R0, GATE - 12); canyon.group.visible = false; hole.centre.set(0, R0, GATE - 1560); // Space, as you see it coming up from Earth: Earth under you, the ship on the left, the years on the right, and the black hole straight ahead with nothing in the way.
+const HUB = V(0, R0, Z_END + 260), START = V(0, 46, 330).add(HUB), SHIP = V(-196, 6, -70).add(HUB), OPEN_SPACE = V(130, 0, -300).add(HUB); ship.group.position.copy(SHIP); ship.group.rotation.y = 0.2; ship.group.updateMatrixWorld(true)
 const dust = makeSnow({ count: 2600 }); dust.fall = 0; dust.box = 170; dust.alpha = 0.75
 yearsWorld.mesh.position.copy(HUB).add(V(620, 40, -700)); yearsWorld.mesh.scale.setScalar(140); earth.mesh.position.copy(HUB).add(V(0, -560, -450)); earth.mesh.scale.setScalar(420); yearsWorld.u.uSun.value.set(0.55, 0.5, 0.8).normalize(); earth.u.uSun.value.set(-0.75, 0.75, 0.3).normalize(); yearsWorld.face(START.clone().sub(yearsWorld.mesh.position)); earth.horizon(V(0, 0, -1), -0.12) // New York is just under him
+// The hole is drawn a little larger from far off, so it fills the view from Earth, and is its true size by the time the last flight begins.
+const sizeHole = () => { hole.scale = 60 * lerp(1, 1.28, clamp((camera.position.distanceTo(hole.centre) - 1560) / 1190)) }; hole.scale = 60
 B.add(dust.points, ship.group, yearsWorld.mesh, earth.mesh, ocean.group, youB, canyon.group, canyon.lights)
 
 function fit() { // drawn at the screen's own sharpness; line and dot sizes follow the 3.6 million pixels the film was drawn for
@@ -141,7 +144,7 @@ const wideMost = () => (Math.atan(Math.tan(0.7) / camera.aspect) * 360) / Math.P
 const shipYou = V(), slim = () => camera.aspect < 0.8 // a phone held upright
 const PACE = 5.5, FASTEST = 7.5 // months a second: holding, and the most his legs can do
 const seat = (p, yaw) => { fig.root.position.copy(W(p.x, p.y, p.z)); fig.root.quaternion.copy(WQ).multiply(Q.setFromEuler(E.set(0, yaw, 0))); fig.root.scale.setScalar(1) }
-const gatesA = [], rooms = new Set(), updraft = makeUpdraft(); let backTo = null; updraft.group.position.set(1010, 0, 610); updraft.group.visible = false; A.add(updraft.group)
+const gatesA = [], rooms = new Set(), SKY = 470; let backTo = null // SKY: how high over New York the city ends and the climb begins
 const goUp = () => { if (now === 'city') ch.lift = true }
 const CHAIR_Z = room.chair.position.z, ITEMS = { ball: 'Ball', books: 'Books', lamp: 'Lamp', screen: 'Screen', plant: 'Plant' }, LAMP_SPOT = V(-1.93, 0.87, -1.36), floorAt = new THREE.Plane(UP.clone(), -(HOME.y + 0.24))
 /** Which thing in the room is being pointed at, if it is one that answers. */
@@ -242,34 +245,35 @@ const C = {
   city: {
     enter({ carry, back }) {
       put(A); before = null; depth(0.5, 9000); outdoors(true); room.setWindow(1); room.lamp.set(1); youRoom.visible = false; youA.visible = true; city.group.visible = true; snow.points.visible = true; snow.fall = 0; snow.box = 90; for (const g of gatesA) g.group.visible = true; fig.suit = 1; fig.pose('fly'); fig.look(0, 0); renderer.shadowMap.autoUpdate = false; score.parts.city = true; score.mix('city'); score.clock = true; inkU.uScratch.value = 1
-      updraft.group.visible = true; updraft.u.uA.value = 0; Object.assign(ch, { yaw: Math.PI / 2, pitch: 0.02, speed: 16, bank: 0, lift: false, rise: 0 }); if (carry) P.copy(fig.root.position); else if (back) { P.copy(back.p); ch.yaw = back.yaw; ch.t = 12; ch.speed = 40; ch.been = true } else P.copy(W(1.15, 4, -30))
+      Object.assign(ch, { yaw: Math.PI / 2, pitch: 0.02, speed: 16, bank: 0, lift: false }); if (carry) P.copy(fig.root.position); else if (back) { P.copy(back.p); ch.yaw = back.yaw; ch.t = 12; ch.speed = 40; ch.been = true } else P.copy(W(1.15, 4, -30))
       if (!back) { say(LINES.city, 7); hint(HINTS.fly) } if (!carry) this.update(1e-4, true)
     },
     update(dt, snap) {
-      const s = ch, inIt = updraft.inside(P); if (s.lift && I.hold && s.t > 1 && I.y < -0.3) s.lift = false // steer down to change your mind
-      s.yaw -= steer(I.x) * 1.25 * dt; s.pitch = damp(s.pitch, s.lift ? 1.05 : inIt ? Math.max(0.5, steer(I.y) * 1.05) : steer(I.y) * 1.05, 2.6, dt); s.speed = damp(s.speed, s.lift ? 170 : lerp(11, 170, I.push), I.push > 0.2 || s.lift ? 0.8 : 1.5, dt); s.rise = damp(s.rise, inIt ? 95 : 0, 1.4, dt); P.y += s.rise * dt // the rising snow carries him
+      const s = ch; if (s.lift && I.hold && s.t > 1 && I.y < -0.3) s.lift = false // steer down to change your mind
+      s.yaw -= steer(I.x) * 1.25 * dt; s.pitch = damp(s.pitch, s.lift ? 1.05 : steer(I.y) * 1.05, 2.6, dt); s.speed = damp(s.speed, s.lift ? 170 : lerp(11, 170, I.push), I.push > 0.2 || s.lift ? 0.8 : 1.5, dt);
       s.bank = damp(s.bank, -steer(I.x) * 0.9, 3, dt)
       const out = Math.hypot(P.x, P.z); if (out > 2350) { const want = Math.atan2(P.x, P.z), d = ((want - s.yaw + Math.PI * 3) % TAU) - Math.PI; s.yaw += clamp(d, -1, 1) * dt * ss(2350, 2650, out) * 2 }
       fwd.set(-Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), -Math.cos(s.yaw) * Math.cos(s.pitch)); P.addScaledVector(fwd, s.speed * dt)
       const floor = Math.max(city.heightAt(P.x, P.z), city.heightAt(P.x + fwd.x * s.speed * 0.35, P.z + fwd.z * s.speed * 0.35), 0) + 7, lined = threading(gatesA) // heading into a ring: don't climb over what's behind it
-      if (P.y < floor && !lined) { P.y = damp(P.y, floor, 5, dt); s.pitch = Math.max(s.pitch, 0) } if (P.y > 520 && !inIt) P.y = damp(P.y, 520, 2, dt)
+      if (P.y < floor && !lined) { P.y = damp(P.y, floor, 5, dt); s.pitch = Math.max(s.pitch, 0) } if (P.y > 520) P.y = damp(P.y, 520, 2, dt)
       hold(P, gatesA, dt); fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(s.pitch, s.yaw, s.bank, 'YXZ')); E.order = 'XYZ'; fig.root.rotateX(-1.32); fig.root.scale.setScalar(1)
       const right = tmp.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); youA.position.copy(P).addScaledVector(fwd, 7).addScaledVector(right, I.sx * 4.5); youA.position.y += 0.8 + I.sy * 2.6; youA.light.intensity = 26; youA.glow.scale.setScalar(2.4)
       cam.p.copy(P).addScaledVector(fwd, -(6.2 + s.speed * 0.016)); cam.p.y += 1.9; cam.l.copy(P).addScaledVector(fwd, 16); cam.l.y += 1.2; cam.up.copy(UP).addScaledVector(right, -Math.sin(s.bank * 0.22)).normalize(); cam.fov = Math.min(lerp(44, 62, clamp(s.speed / 170)), wideMost() * 1.18); shoot(dt, snap ? Infinity : 7)
-      city.set({ you: youA.position, power: 1, fade: 0, lights: 1 }); snow.you = youA.position; snow.power = 1; score.energy = clamp(s.speed / 170 + s.rise / 160); doorsAlong(gatesA, dt, 420); if (now !== 'city') return
-      // which way is on: a column of snow that falls upwards, and a sign that never leaves the screen
-      updraft.u.uT.value = T; updraft.u.uYou.value.copy(youA.position); updraft.u.uA.value = damp(updraft.u.uA.value, s.t > 2.5 || s.been ? 0.85 : 0, 0.8, dt); signs.begin(); tmp.copy(updraft.group.position); tmp.y = clamp(P.y + 130, 170, 470); signs.put('up', 'Up to space', s.lift ? 'Going up' : inIt ? 'Let it carry you' : 'Follow the rising snow', tmp, camera, { on: s.t > (s.been ? 1 : 7), k: clamp((P.y - 60) / 270) }); if (inIt && !s.caught) { s.caught = true; score.whoosh(0.5); hint('') }
+      city.set({ you: youA.position, power: 1, fade: 0, lights: 1 }); snow.you = youA.position; snow.power = 1; score.energy = clamp(s.speed / 170); doorsAlong(gatesA, dt, 420); if (now !== 'city') return
+      // The way on is up, from anywhere: a sign that is always straight ahead and overhead, and snow that starts to rise as he does.
+      const rising = s.pitch > 0.2 && I.push > 0.3; snow.fall = damp(snow.fall, 3 * ss(130, SKY, P.y), 1.5, dt); tmp.set(P.x - Math.sin(s.yaw) * 300, P.y + 700, P.z - Math.cos(s.yaw) * 300)
+      signs.begin(); signs.put('up', 'Up to space', s.lift ? 'Going up' : rising ? 'Keep going' : 'Fly up when you’re ready', tmp, camera, { on: s.t > (s.been ? 1 : 7), k: clamp((P.y - 60) / (SKY - 60)) })
       if (!s.said1 && s.t > 9 && !s.been) { s.said1 = true; say(LINES.cityRings, 7) } if (!s.said2 && s.t > (s.been ? 15 : 24)) { s.said2 = true; say(LINES.cityUp, 7); hint(HINTS.up) } if (!s.said2 && s.t > 9 && hintNow === HINTS.fly && s.speed > 60) hint('')
-      if (P.y > 330 && (inIt || s.lift || (s.pitch > 0.12 && I.push > 0.3))) go('climb')
+      if (P.y > SKY && (s.lift || rising)) go('climb')
     },
   },
 
   climb: {
-    enter() { Object.assign(ch, { c: 0, q: 0, y0: P.y, az: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); score.mix('climb'); say(LINES.climb, 6); hint(HINTS.hold); updraft.group.visible = false; for (const g of gatesA) g.group.visible = false },
+    enter() { Object.assign(ch, { c: 0, q: 0, y0: P.y, az: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); score.mix('climb'); say(LINES.climb, 6); hint(HINTS.hold); ch.fall = snow.fall; for (const g of gatesA) g.group.visible = false },
     update(dt) {
       const s = ch; s.c = clamp(s.c + (0.022 + I.push * 0.105 - I.back * 0.1) * dt); if (s.c >= 1) s.q = clamp(s.q + (0.03 + I.push * 0.17) * dt)
       const c = s.c, y = s.y0 + 26000 * c ** 3.1 + 90000 * s.q ** 2; P.y = y; P.x += steer(I.x) * 8 * dt; depth(lerp(0.5, 2, ss(0.2, 0.5, c)), 200000); if (s.c > 0.12 && I.push > 0.4) hint('')
-      snow.fall = lerp(1, 26, ss(0, 0.4, c)); snow.box = 90 * Math.pow(100, ss(0.22, 0.92, c)); renderer.shadowMap.autoUpdate = false
+      snow.fall = lerp(s.fall, 26, ss(0, 0.4, c)); snow.box = 90 * Math.pow(100, ss(0.22, 0.92, c)); renderer.shadowMap.autoUpdate = false
       const el = lerp(lerp(0.25, 1.32, ss(0, 0.2, c)), -0.92, ss(0.5, 0.88, c)), az = s.az + I.sx * 0.35 + c * 0.7, r = lerp(8, 10, c), far = s.q * s.q * 26
       fig.root.position.copy(P); fig.root.position.y += far; fig.root.quaternion.setFromEuler(E.set(-1.32 * (1 - ss(0, 0.18, c)), ch.az + Math.PI + c * 0.5, Math.sin(T * 0.4) * 0.12)); fig.pose(c > 0.6 ? 'float' : 'fly'); fig.look(0, 0.3)
       cam.l.copy(P); cam.l.y += lerp(0.3, 3.2 + far * 0.6, ss(0.5, 0.88, c)); cam.p.set(P.x + Math.sin(az) * Math.cos(el) * r, P.y + Math.sin(el + I.sy * 0.12) * r, P.z + Math.cos(az) * Math.cos(el) * r); cam.up.copy(UP); cam.fov = lerp(50, 42, c)
@@ -315,7 +319,7 @@ const C = {
     enter({ arrive, back, from }) {
       stageB('space'); depth(0.4, 9000); fig.suit = 1; fig.pose('fly'); fig.look(0, 0); score.clock = true; score.mix('ship', 1.6); $('dock').hidden = false
       Object.assign(ch, { yaw: 0, pitch: -0.05, speed: 26, bank: 0, to: null, trip: null, aim: null, aimed: 0, free: !I.hold }); P.copy(START)
-      if (back) { P.copy(back.group.localToWorld(tmp.set(0, 4, 62 / back.scale))); ch.yaw = ship.group.rotation.y; ch.speed = 0 } else if (from === 'water') { const m = yearsWorld.mesh, d = V().copy(hole.centre).sub(m.position).setY(0).normalize().applyAxisAngle(UP, 0.12); P.copy(m.position).addScaledVector(d, -1.4 * m.scale.x); P.y += 1.35 * m.scale.x; ch.yaw = Math.atan2(-d.x, -d.z); ch.pitch = -0.05 } // the place you just left is always underneath you
+      if (back) { P.copy(back.group.localToWorld(tmp.set(0, 4, 62 / back.scale))); ch.yaw = ship.group.rotation.y; ch.speed = 0 } else if (from === 'water') { const m = yearsWorld.mesh, d = V(); P.lerp(m.position, 0.12); d.copy(hole.centre).sub(P); ch.yaw = Math.atan2(-d.x, -d.z) } // well clear of the planet, on Earth's side of it: Earth below, the years on the right, the hole ahead
       if (!seen.has('shipSeen')) { seen.add('shipSeen'); say(from || back ? LINES.roam : LINES.ship, 7); hint(HINTS.ship); ch.first = true } else if (score.parts.rooms > 2 && !seen.has('told')) { seen.add('told'); say(LINES.leave, 7) }
       if (arrive || from) { view.u.uVeil.value.setScalar(0); veil.a = 1; veilTo(0, 1.1, null) } this.update(1e-4, true)
     },
@@ -328,7 +332,7 @@ const C = {
         if (s.trip.k >= 1) { yearsWorld.u.uMist.value = 0; if (toSea) go('water'); else { go('city', { back: { p: V(300, 330, 500), yaw: Math.PI / 2 - 0.5 } }); veilTo(0, 1.4, null) } return }
       } else if (s.to) { // picked by name: fly there for them
         const g = s.to; let goal = null, face = null
-        if (g.group) { goal = g.group.localToWorld(V(0, 0, 58 / g.scale)); face = tmp2.set(0, 0, -1).transformDirection(g.group.matrixWorld).clone() } else if (g.id === 'ship') { goal = ship.group.localToWorld(V(0, 14, 210)); face = V(0, 0, -1).transformDirection(ship.group.matrixWorld) } else if (g.id === 'canyon') goal = V(0, R0, Z_END - 30)
+        if (g.group) { goal = g.group.localToWorld(V(0, 0, 58 / g.scale)); face = tmp2.set(0, 0, -1).transformDirection(g.group.matrixWorld).clone() } else if (g.id === 'ship') { goal = ship.group.localToWorld(V(0, 14, 210)); face = V(0, 0, -1).transformDirection(ship.group.matrixWorld) } else if (g.id === 'canyon') goal = V(0, R0, GATE - 30)
         if (g.mesh) this.leaveFor(g)
         else if (goal) { tmp.copy(goal).sub(P); const d = tmp.length(); s.go = damp(s.go || 0, Math.min(330, d * 1.7 + 6), 2.2, dt); s.speed = 0; if (d < 6) { s.to = null; s.speed = 10; s.go = 0 } else { P.addScaledVector(tmp, Math.min(1, (s.go * dt) / d)); turnTo(d > 80 || !face ? tmp : face, 3) } }
         if (I.hold && s.t > 1 && Math.hypot(I.x, I.y) > 0.45) { s.to = null; s.go = 0 } // steer away to take over again
@@ -341,17 +345,17 @@ const C = {
       fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(s.pitch, s.yaw, s.bank, 'YXZ')); E.order = 'XYZ'; fig.root.rotateX(-1.32); fig.root.scale.setScalar(1)
       const right = tmp.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); youB.position.copy(P).addScaledVector(fwd, 7).addScaledVector(right, I.sx * 4.5); youB.position.y += 0.8 + I.sy * 2.6; youB.glow.scale.setScalar(2.4); youB.light.intensity = 26
       cam.p.copy(P).addScaledVector(fwd, -(7 + s.speed * 0.012)); cam.p.y += 2; cam.l.copy(P).addScaledVector(fwd, 18); cam.l.y += 1.2; cam.up.copy(UP).addScaledVector(right, -Math.sin(s.bank * 0.2)).normalize(); cam.fov = Math.min(lerp(46, 58, clamp(s.speed / 160)), wideMost()); if (!snap && s.prev) { tmp2.copy(P).sub(s.prev); eye.p.add(tmp2); eye.l.add(tmp2) } s.prev = P.clone(); shoot(dt, snap ? Infinity : 6)
-      ship.update(T, dt, ship.group.worldToLocal(shipYou.copy(youB.position)), rooms); dust.you = youB.position; dust.power = 1; dust.update(dt, camera); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); yearsWorld.update(T); earth.update(T); score.energy = 0.12 + 0.6 * clamp(s.speed / 105); doorsAlong(ship.gates, dt, 230); if (now !== 'ship') return
+      ship.update(T, dt, ship.group.worldToLocal(shipYou.copy(youB.position)), rooms); dust.you = youB.position; dust.power = 1; dust.update(dt, camera); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); yearsWorld.update(T); earth.update(T); sizeHole(); score.energy = 0.12 + 0.6 * clamp(s.speed / 105); doorsAlong(ship.gates, dt, 230); if (now !== 'ship') return
       if (!I.hold) s.free = true // a button still held from the last place doesn't count as choosing the next one
       if (!s.trip) {
         for (const m of [yearsWorld.mesh, earth.mesh]) { const r = m.scale.x * 1.06, d = tmp.copy(P).sub(m.position).length(); if (d < r) P.copy(m.position).addScaledVector(tmp, r / d) }
         // Point at a place and keep holding: the line under its name fills, and then he goes there by himself.
         let aim = null; if (!s.to && s.free && I.hold && I.push > 0.5) for (const w of PLACES) if (w.id !== 'ship' && tmp.copy(w.mesh ? w.mesh.position : hole.centre).sub(P).normalize().dot(fwd) > (w.mesh ? 0.965 : 0.985)) aim = w
         if (aim !== s.aim) { s.aim = aim; s.aimed = 0 } else if (aim) s.aimed += dt; if (aim && s.aimed > 1.9) { s.aimed = 0; if (aim.mesh) this.leaveFor(aim); else { s.to = aim; score.whoosh(0.3) } }
-        signs.begin(); const nearShip = P.distanceTo(SHIP) < 165; for (const w of PLACES) { const c = w.mesh ? w.mesh.position : w.id === 'ship' ? SHIP : hole.centre, top = tmp2.copy(c); top.y += w.mesh ? w.mesh.scale.x * (w.id === 'city' ? 0.93 : 1.2) : w.id === 'ship' ? 92 : 330; if (w.id === 'city') top.z += 60; signs.put(w.id, w.name, w.kind, top, camera, { on: w.id !== 'ship' || !nearShip, k: s.to === w ? 1 : aim === w ? clamp((s.aimed - 0.25) / 1.65) : 0 }) }
+        signs.begin(); const nearShip = P.distanceTo(SHIP) < 165; for (const w of PLACES) { const c = w.mesh ? w.mesh.position : w.id === 'ship' ? SHIP : hole.centre, top = tmp2.copy(c); top.y += w.mesh ? w.mesh.scale.x * (w.id === 'city' ? 0.93 : 1.2) : w.id === 'ship' ? 92 : 420; if (w.id === 'city') top.z += 60; signs.put(w.id, w.name, w.kind, top, camera, { on: w.id !== 'ship' || !nearShip, k: s.to === w ? 1 : aim === w ? clamp((s.aimed - 0.25) / 1.65) : 0 }) }
       } else hideLabels()
       if (s.first && s.t > 9 && !s.said) { s.said = true; say(LINES.roam, 6) } if (s.t > 16) hint(''); if (s.first && s.t > 45 && !s.said2) { s.said2 = true; say(LINES.leave, 7) }
-      if (P.z < Z_END - 6 && !s.trip && Math.hypot(P.x, P.y - R0) < 170) go('canyon', { carry: true })
+      if (P.z < GATE - 6 && !s.trip && (Math.hypot(P.x, P.y - R0) < 170 || tmp.copy(hole.centre).sub(P).normalize().dot(fwd) > 0.9)) go('canyon', { carry: Math.max(s.speed, s.go || 0) }) // from any side, as long as he is heading for it
     },
     leaveFor(place) { ch.trip = { place, from: P.clone(), k: 0 }; ch.to = null; say(''); hint(''); score.whoosh(0.5) },
   },
@@ -373,19 +377,19 @@ const C = {
 
   canyon: {
     enter({ carry, stage }) {
-      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('hole', 0.35); score.energy = 0; score.clock = false; Object.assign(ch, { stage: 'drift', z: Z_END - (carry ? 4 : 30), x: 0, y: 0, p: 0, strain: 0, tilt: 0, speed: carry ? 60 : 16 }); say(LINES.canyon, 8); hint(HINTS.drift); if (!carry) this.update(1e-4, true)
-      if (carry) { ch.x = P.x; ch.y = P.y - R0 }
+      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('hole', 0.35); score.energy = 0; score.clock = false; Object.assign(ch, { stage: 'drift', z: GATE - (carry ? 4 : 30), x: 0, y: 0, p: 0, strain: 0, tilt: 0, speed: carry ? clamp(carry, 30, 210) : 16 }); say(LINES.canyon, 8); hint(HINTS.drift); if (!carry) this.update(1e-4, true)
+      if (carry) { ch.z = ch.pz = P.z; ch.x = P.x; ch.y = P.y - R0; ch.q0 = fig.root.quaternion.clone() } // carries on from exactly where he is
     },
     update(dt, snap) {
-      const s = ch, end = Z_END - 905; ship.group.visible = s.z > Z_END - 420; yearsWorld.mesh.visible = earth.mesh.visible = s.stage === 'drift'; const right = ss(-840, -900, s.z - Z_END)
-      s.speed = damp(s.speed, s.stage === 'drift' ? lerp(5, 74, I.push) : 0, 1.1, dt); s.z = Math.max(end, s.z - s.speed * dt); s.x = damp(s.x, steer(I.x) * 9 * (1 - right), 0.8, dt); s.y = damp(s.y, steer(I.y) * 6 * (1 - right), 0.8, dt); s.x = clamp(s.x, -170, 170); P.set(s.x, R0 + s.y, s.z)
-      s.tilt = damp(s.tilt, 1 - right, 0.7, dt); fig.pose('float'); const w = s.tilt; fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(-0.35 * w + Math.sin(T * 0.23) * 0.12 * w, (Math.PI * 0.86 + Math.sin(T * 0.17) * 0.25) * w, (0.95 + Math.sin(T * 0.19) * 0.1) * w))
+      const s = ch, end = GATE - 905; ship.group.visible = s.z > GATE - 420; yearsWorld.mesh.visible = earth.mesh.visible = s.stage === 'drift'; const right = ss(-840, -900, s.z - GATE)
+      s.speed = damp(s.speed, s.stage === 'drift' ? lerp(5, 74, I.push) : 0, 1.1, dt); s.z = Math.max(end, s.z - s.speed * dt); const x0 = s.x, y0 = s.y, most = Math.max(45, s.speed * 0.6) * dt, ease = (v, to) => v + clamp(damp(v, to, 0.8, dt) - v, -most, most); s.x = ease(s.x, steer(I.x) * 9 * (1 - right)); s.y = ease(s.y, steer(I.y) * 6 * (1 - right)); P.set(s.x, R0 + s.y, s.z)
+      s.tilt = damp(s.tilt, 1 - right, 0.7, dt); fig.pose('float'); const w = s.tilt; fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(-0.35 * w + Math.sin(T * 0.23) * 0.12 * w, (Math.PI * 0.86 + Math.sin(T * 0.17) * 0.25) * w, (0.95 + Math.sin(T * 0.19) * 0.1) * w)); if (s.q0 && s.t < 3) fig.root.quaternion.slerp(s.q0, 1 - ss(0, 3, s.t))
       if (s.stage === 'drift' && s.z <= end + 1) { s.stage = 'look'; say(LINES.look, 7); hint(HINTS.look) }
       if (s.stage === 'look') { s.p = clamp(s.p + (I.push * 0.15 - I.back * 0.15) * dt); if (s.p >= 1) { s.stage = 'let'; say(LINES.let, 0); hint(HINTS.let) } }
       if (s.stage === 'let') { s.strain = clamp(s.strain + dt / 3); score.mix('strain', 0.8); score.riseRate = 0.22; if (!I.hold && I.push < 0.3) { go('fall'); return } }
       const p = s.p, e = p * p * (3 - 2 * p), b = Math.PI * e + I.sx * lerp(0.5, 0.42, e), r = lerp(lerp(9.5, 6.5, right), 0.62 - s.strain * 0.04, ss(0.15, 1, p) ** 0.7), hd = fig.head.getWorldPosition(tmp2), sh = s.strain * 0.004; const mid = tmp.copy(P).lerp(hd, ss(0.1, 0.6, p))
-      cam.p.set(mid.x + Math.sin(b) * r + Math.sin(T * 41) * sh, mid.y + lerp(1.1, 0.02, e) + I.sy * lerp(1.6, 0.12, e) + Math.sin(T * 47) * sh, mid.z + Math.cos(b) * r); cam.l.copy(mid); cam.l.z -= lerp(3, 0, ss(0, 0.3, p)); cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = s.z - (s.pz ?? s.z); eye.p.z += dz; eye.l.z += dz } s.pz = s.z; shoot(dt, snap ? Infinity : lerp(2.4, 6, e))
-      youB.position.copy(P).add(V(I.sx * 5 * (1 - e) + Math.sin(b) * 1.1 * e + I.sx * e * 0.8, 0.8 + I.sy * 3 * (1 - e) + 0.5 * e, lerp(-7, Math.cos(b) * 1.4, e))); youB.glow.scale.setScalar(lerp(2.2, 0.5, e)); youB.light.intensity = lerp(22, 1.2, e); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); hole.u.uYou?.value.copy(youB.position)
+      cam.p.set(mid.x + Math.sin(b) * r + Math.sin(T * 41) * sh, mid.y + lerp(1.1, 0.02, e) + I.sy * lerp(1.6, 0.12, e) + Math.sin(T * 47) * sh, mid.z + Math.cos(b) * r); cam.l.copy(mid); cam.l.z -= lerp(3, 0, ss(0, 0.3, p)); cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = s.z - (s.pz ?? s.z); for (const v of [eye.p, eye.l]) { v.x += s.x - x0; v.y += s.y - y0; v.z += dz } } s.pz = s.z; shoot(dt, snap ? Infinity : lerp(2.4, 6, e))
+      youB.position.copy(P).add(V(I.sx * 5 * (1 - e) + Math.sin(b) * 1.1 * e + I.sx * e * 0.8, 0.8 + I.sy * 3 * (1 - e) + 0.5 * e, lerp(-7, Math.cos(b) * 1.4, e))); youB.glow.scale.setScalar(lerp(2.2, 0.5, e)); youB.light.intensity = lerp(22, 1.2, e); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); hole.u.uYou?.value.copy(youB.position); sizeHole()
       if (ship.group.visible) ship.update(T, dt, ship.group.worldToLocal(shipYou.copy(youB.position)), rooms); if (scene === B) dust.update(dt, camera)
       if (s.t > 7 && I.push > 0.3 && s.stage === 'drift') hint('')
     },
@@ -431,7 +435,7 @@ const C = {
     leave() { $('say').hidden = true; room.hideWall(0); snow.points.visible = true },
   },
 }
-const drawHole = (r) => hole.draw(r, camera); drawHole.first = (r) => hole.prepare(r, camera)
+const drawHole = (r) => hole.draw(r, camera); drawHole.first = (r) => { sizeHole(); hole.prepare(r, camera) }
 
 /** True while going through a ring, with room for one fast frame past it, so nothing solid shoves us aside first. */
 const threading = (gates) => gates.some((g) => { const l = g.group.worldToLocal(tmp.copy(P)); return l.z > -6 && l.z < 40 && Math.hypot(l.x, l.y) < 7 })
@@ -502,4 +506,4 @@ fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.
   for (const id of Object.keys(PROJECTS)) { await warm.rest(); void worlds[id]; await warm.rest(); await warm.look(worlds[id].scene, camera, [], [fig.root]); for (let i = 0; i < 3; i++) { worlds[id].update(0, 0.016); doors.view.render(worlds[id].scene, doorway, null, { target: doors.out, raw: true }); await warm.rest() } } // built ahead, one at a time, and seen once through a ring
   warm.done = true
 })()
-Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, updraft, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get worlds() { return worlds }, get rec() { return rec } } })
+Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get worlds() { return worlds }, get rec() { return rec } } })
