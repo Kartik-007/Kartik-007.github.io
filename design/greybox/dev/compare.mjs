@@ -1,0 +1,12 @@
+// Photographs the same moments in two builds and shows where they differ: node dev/compare.mjs /abs/old.html /abs/new.html /abs/out [--only=room,city] [--size=3440x1440] [--dpr=1] [--scale=1]
+// Writes NAME-a.png, NAME-b.png and NAME-d.png (difference, softened a little so that grain doesn't count, four times stronger), and prints how much differs.
+import { mkdirSync, writeFileSync } from 'node:fs'; import { open } from './scenes.mjs'
+const args = process.argv.slice(2), flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('='))), [a, b, out] = args.filter((x) => !x.startsWith('--')), [w, h] = (flags.size || '3440x1440').split('x').map(Number); mkdirSync(out, { recursive: true })
+const A = await open(a, { w, h, dpr: +(flags.dpr || 1), still: true }), B = await open(b, { w, h, dpr: +(flags.dpr || 1), still: true }); if (flags.scale) await B.p.evaluate((s) => { film.view.scale = s }, +flags.scale)
+const names = (await A.p.evaluate(() => Object.keys(SC))).filter((n) => !flags.only || flags.only.split(',').some((o) => n.includes(o))), D = await B.b.newPage()
+for (const n of names) {
+  const shot = async (o, k) => { await o.p.evaluate((n) => { SC[n](); for (let i = 0; i < 9; i++) film.draw() }, n); const f = `${out}/${n.replaceAll(' ', '-')}-${k}.png`, s = await o.p.screenshot({ path: f }); return 'data:image/png;base64,' + s.toString('base64') }, one = await shot(A, 'a'), two = await shot(B, 'b')
+  const r = await D.evaluate(async ([one, two]) => { const get = async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.filter = 'blur(2.5px)'; x.drawImage(i, 0, 0); return [c, x, x.getImageData(0, 0, c.width, c.height)] }, [c, x, p] = await get(one), [, , q] = await get(two); let sum = 0, big = 0; for (let i = 0; i < p.data.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(p.data[i + k] - q.data[i + k]); sum += d; if (d > 24) big++; p.data[i + k] = Math.min(255, d * 4) } x.filter = 'none'; x.putImageData(p, 0, 0); return [sum / p.data.length * 4 / 3, big / p.data.length * 4 / 3 * 100, c.toDataURL('image/png')] }, [one, two])
+  writeFileSync(`${out}/${n.replaceAll(' ', '-')}-d.png`, Buffer.from(r[2].split(',')[1], 'base64')); console.log(n.padEnd(18), 'mean difference', r[0].toFixed(2), 'of 255;', r[1].toFixed(2) + '% of the picture differs by more than 24')
+}
+await A.b.close(); await B.b.close()

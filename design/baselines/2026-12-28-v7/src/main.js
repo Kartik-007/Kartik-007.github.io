@@ -1,0 +1,405 @@
+// The film. One continuous shot in six scenes, moved along only by what the visitor does.
+import * as THREE from 'three'
+import { InkView, tickInk, inkU, visitorLight } from './ink.js'
+import { Score } from './audio.js'
+import { Ocean, Doors, makeGate, bend, R0, STEP, Z_END } from './ocean.js'
+import { makeFigure } from './figure.js'
+import { makeRoom } from './room.js'
+import { makeCity, makeSnow } from './city.js'
+import { makeHole, makeCanyon, makePlanet } from './space.js'
+import { makeWorlds } from './worlds.js'
+import { makeShip } from './ship.js'
+import { clamp, lerp, ss, damp, TAU } from './util.js'
+import { LINES, HINTS, MONTHS, monthName, PROJECTS, CHAPTERS, NOTES } from './story.js'
+
+const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// ---------------------------------------------------------------- stage
+const renderer = new THREE.WebGLRenderer({ canvas: $('film'), antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true
+const view = new InkView(renderer), doors = new Doors(renderer), camera = new THREE.PerspectiveCamera(42, 1, 0.1, 9000), score = new Score()
+const A = new THREE.Scene(), B = new THREE.Scene(); let scene = A, before = null, quality = 1
+const fig = makeFigure(), room = makeRoom(), snow = makeSnow(), planet = makePlanet(), ocean = new Ocean(), hole = makeHole(renderer), canyon = makeCanyon({ length: 900, radius: 34, seed: 1 }), ship = makeShip(), yearsWorld = makePlanet(), earth = makePlanet()
+let city = null, worlds = null; const plainVisor = fig.visor.material
+const HOME = V(1745, 60, 690); room.group.position.copy(HOME); room.group.rotation.y = Math.PI / 2; room.group.updateMatrixWorld(true)
+const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quaternion.clone()
+const youRoom = visitorLight({ size: 0.42, power: 1, cast: true }), youA = visitorLight({ size: 2.4, power: 30 }), youB = visitorLight({ size: 2.4, power: 30 })
+room.group.add(youRoom); const keyA = new THREE.DirectionalLight(0xffffff, 0), fillA = new THREE.AmbientLight(0xffffff, 0); keyA.position.set(-0.5, 0.9, 0.7)
+planet.mesh.visible = false; A.add(room.group, snow.points, planet.mesh, youA, keyA, fillA)
+canyon.group.position.set(0, R0, Z_END - 12); canyon.group.visible = false; hole.centre.set(0, R0, Z_END - 1560); hole.scale = 60; const HUB = V(0, R0, Z_END + 260); ship.group.position.copy(HUB); ship.group.updateMatrixWorld(true)
+yearsWorld.mesh.position.copy(HUB).add(V(-1150, 300, -1500)); yearsWorld.mesh.scale.setScalar(290); earth.mesh.position.copy(HUB).add(V(1200, -330, -1500)); earth.mesh.scale.setScalar(330); yearsWorld.u.uSun?.value.set(0.55, 0.5, 0.8).normalize(); earth.u.uSun?.value.set(-0.85, 0.45, -0.35).normalize(); earth.mesh.rotation.set(0.4, 2.4, 0.3)
+B.add(ship.group, yearsWorld.mesh, earth.mesh, ocean.group, youB, canyon.group, canyon.lights)
+
+function fit() {
+  const w = innerWidth, h = innerHeight, dpr = clamp(Math.min(devicePixelRatio, Math.sqrt(3.6e6 / (w * h))) * quality, 0.5, 2)
+  view.setSize(w, h, dpr); doors.setSize(w * dpr | 0, h * dpr | 0); hole.setSize(w, h, dpr); camera.aspect = w / h; camera.updateProjectionMatrix()
+}
+addEventListener('resize', fit); fit()
+
+// ---------------------------------------------------------------- what the visitor does
+const I = { x: 0, y: 0, hold: false, push: 0, back: 0, wheel: 0, moved: 0, keys: {}, sx: 0, sy: 0 }
+const aim = (e) => { I.x = (e.clientX / innerWidth) * 2 - 1; I.y = 1 - (e.clientY / innerHeight) * 2; I.moved = 0.25 }
+const film = $('film'), typing = () => document.activeElement === $('message')
+addEventListener('pointermove', (e) => { if (e.target === film) aim(e) }) // over a button, keep flying straight
+addEventListener('click', (e) => { if (e.target.closest?.('button')) { I.x = I.y = I.sx = I.sy = 0 } })
+film.addEventListener('pointerdown', (e) => { aim(e); I.hold = true; score.start(); film.setPointerCapture?.(e.pointerId); C[now].tap?.() })
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { I.hold = false }); addEventListener('blur', () => { I.hold = false; I.keys = {} }); addEventListener('contextmenu', (e) => e.target === film && e.preventDefault())
+addEventListener('wheel', (e) => { if (e.target === film) I.wheel = clamp(I.wheel + clamp(e.deltaY, -120, 120) / 260, -1.4, 1.4) }, { passive: true })
+addEventListener('keydown', (e) => {
+  if (typing() || !$('facts').hidden || !$('end').hidden || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape') $('message').blur(); return }
+  const onButton = document.activeElement?.matches?.('button, a'); if (onButton && (e.key === ' ' || e.key === 'Enter')) return
+  if (e.key === 'Escape' && now === 'inside') leaveWorld()
+  if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault(); if (e.repeat) return
+  I.keys[e.key.toLowerCase()] = true; if (e.key === ' ' || e.key === 'Enter') { score.start(); I.hold = true; C[now].tap?.() }
+})
+addEventListener('keyup', (e) => { I.keys[e.key.toLowerCase()] = false; if (e.key === ' ' || e.key === 'Enter') I.hold = false })
+function readInput(dt) {
+  const k = I.keys, kx = (k.arrowright || k.d ? 1 : 0) - (k.arrowleft || k.a ? 1 : 0), ky = (k.arrowup || k.w ? 1 : 0) - (k.arrowdown || k.s ? 1 : 0)
+  if (kx || ky) { I.x = clamp(I.x + kx * dt * 1.6, -0.9, 0.9); I.y = clamp(I.y + ky * dt * 1.6, -0.9, 0.9); I.moved = 0.25; I.byKey = true } else if (I.byKey) { I.x = damp(I.x, 0, 2.5, dt); I.y = damp(I.y, 0, 2.5, dt); if (I.moved > 0.2) I.byKey = Math.abs(I.x) + Math.abs(I.y) > 0.02 }
+  I.moved = Math.max(0, I.moved - dt); I.wheel = damp(I.wheel, 0, 3, dt); I.sx = damp(I.sx, I.x, 9, dt); I.sy = damp(I.sy, I.y, 9, dt)
+  I.push = damp(I.push, Math.max(I.hold ? 1 : 0, clamp(I.wheel * 1.6)), I.hold ? 3.2 : 4.5, dt); if (I.push < 0.004) I.push = 0; I.back = clamp(-I.wheel * 1.6)
+}
+const steer = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.07) ** 1.5
+
+// ---------------------------------------------------------------- words on screen
+let lineTimer, hintNow = null
+function say(text, secs = 7) { clearTimeout(lineTimer); const l = $('line'); l.classList.add('off'); if (!text) return; lineTimer = setTimeout(() => { l.textContent = ''; for (const s of [text].flat()) { const e = document.createElement('span'); e.textContent = s; l.append(e) } l.classList.remove('off'); if (secs) lineTimer = setTimeout(() => l.classList.add('off'), secs * 1000) }, l.textContent ? 420 : 0) }
+function hint(text) { if (text === hintNow) return; hintNow = text; const h = $('hint'); h.classList.toggle('off', !text); if (text) h.textContent = text }
+const labels = new Map()
+function label(id, pos, on) {
+  let e = labels.get(id); if (!e) { const p = PROJECTS[id] || { water: { name: 'The years', kind: 'His career' }, city: { name: 'New York', kind: 'Back to Earth' }, canyon: { name: 'The black hole', kind: 'The way home' } }[id]; e = document.createElement('div'); e.className = 'label'; e.innerHTML = `${p.name}<small>${p.kind}</small>`; $('labels').append(e); labels.set(id, e) }
+  const q = pos.clone().project(camera); if (q.y > 0.78 && q.y < 1.25) q.y = 0.78 // keep clear of the top bar
+  const show = on && q.z < 1 && Math.abs(q.x) < 0.95 && Math.abs(q.y) < 0.9; e.style.opacity = show ? 1 : 0; if (show) e.style.transform = `translate(${((q.x + 1) / 2) * innerWidth}px, ${((1 - q.y) / 2) * innerHeight}px) translate(-50%, -120%)`
+}
+const hideLabels = () => { for (const e of labels.values()) e.style.opacity = 0 }
+for (const c of CHAPTERS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = c.name; b.dataset.id = c.id; b.setAttribute('aria-label', c.name); b.onclick = () => { b.blur(); score.start(); jump(c.id) }; $('chapters').append(b) }
+const PLACES = [{ id: 'water', name: 'The years', mesh: yearsWorld.mesh }, { id: 'city', name: 'New York', mesh: earth.mesh }, { id: 'canyon', name: 'The black hole' }]
+for (const g of [...ship.gates, ...PLACES]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = g.id; b.textContent = PROJECTS[g.id]?.name || g.name; b.classList.toggle('place', !g.group); b.onclick = () => { b.blur(); if (now === 'ship' && !ch.trip) ch.to = g }; $('dock').append(b) }
+const PART = { room: 'room', city: 'city', climb: 'city', water: 'water', ship: 'ship', canyon: 'canyon', home: 'home' }
+function mark(id) {
+  const part = PART[id]; if (part) for (const b of $('chapters').children) { b.setAttribute('aria-current', b.dataset.id === part); b.classList.toggle('seen', seen.has(b.dataset.id)) }
+  const n = NOTES[id]; if (n) { $('n-title').textContent = { climb: 'Leaving Earth', inside: 'Inside a project' }[id] || CHAPTERS.find((c) => c.id === id).name; $('n-play').textContent = n.play; $('n-later').textContent = n.later; $('n-judge').textContent = n.judge }
+}
+
+// ---------------------------------------------------------------- camera
+const cam = { p: V(), l: V(), up: V(0, 1, 0), fov: 42 }, eye = { p: V(), l: V(), up: V(0, 1, 0), fov: 42 }
+function shoot(dt, k = 5) { // k = Infinity: go there at once
+  const f = k === Infinity ? 1 : 1 - Math.exp(-k * dt); eye.p.lerp(cam.p, f); eye.l.lerp(cam.l, f); eye.up.lerp(cam.up, f).normalize(); eye.fov = lerp(eye.fov, cam.fov, f)
+  camera.position.copy(eye.p); camera.up.copy(eye.up); camera.lookAt(eye.l); const tall = camera.aspect < 0.8 ? 1.42 : 1, fov = Math.min(100, eye.fov * tall); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() } camera.updateMatrixWorld()
+}
+const depth = (near, far) => { if (camera.near !== near || camera.far !== far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix() } }
+const veil = { a: 0, to: 0, k: 2 }, veilTo = (a, k = 2, shade = 0) => { veil.to = a; veil.k = k; if (shade !== null) view.u.uVeil.value.setScalar(shade) }
+const P = V(), fwd = V(), tmp = V(), tmp2 = V(), Q = new THREE.Quaternion(), E = new THREE.Euler()
+let T = 0, clockT = 0, now = 'room', ch = {}
+const seen = new Set()
+/** Which parts of the second scene are on stage: 'sea' or 'space'. */
+function stageB(which) { const sp = which === 'space'; put(B); ocean.group.visible = !sp; ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = canyon.group.visible = canyon.lights.visible = sp; before = sp ? drawHole : null; renderer.shadowMap.autoUpdate = false }
+function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = id; ch = { t: 0 }; fig.visor.material = ['canyon', 'fall'].includes(id) ? hole.visorMaterial : plainVisor; mark(id); hideLabels(); C[id].enter(data) }
+let jumping = false
+async function jump(id) {
+  if (jumping) return; jumping = true; closeSheets(); veilTo(1, 9); await sleep(420); while (!ready) await sleep(60)
+  $('project').hidden = $('say').hidden = $('date').hidden = true; score.reset(); say(''); hint(''); go(id, { jumped: true }); veilTo(0, 1.6, null); jumping = false
+}
+const put = (s) => { scene = s; if (fig.root.parent !== s) s.add(fig.root) }
+function outdoors(on) { room.group.visible = true; room.shell.visible = on; keyA.intensity = on ? 1.9 : 0; fillA.intensity = on ? 0.22 : 0 }
+
+// What the visitor did in the first scene. Played back in the last one.
+const SAMPLE = { path: [[0, 0.6, 1.3, 0.4], [1, -0.9, 1.4, -1.2], [2, -0.4, 1.0, -1.3], [3.2, 0.9, 1.5, -1.6], [4.6, 1.3, 1.2, -1.8], [6, -0.2, 1.7, -0.9]], knocks: [{ t: 1, kind: 'wood', p: [-0.9, 1.4, -1.2] }, { t: 1.5, kind: 'wood', p: [-0.7, 1.2, -1.25] }, { t: 2.0, kind: 'wood', p: [-0.4, 1.0, -1.3] }, { t: 4.6, kind: 'glass', p: [1.3, 1.2, -1.8] }] }
+let rec = structuredClone(SAMPLE), fresh = true
+const ray = new THREE.Raycaster(), spot = V(0, 1.3, 0)
+function touchRoom(now_) { // where in the room the visitor is pointing
+  if (!now_ && touchRoom.at !== undefined && T - touchRoom.at < 0.045) return touchRoom.hit; touchRoom.at = T // 20 times a second is plenty
+  ray.setFromCamera(tmp2.set(I.x, I.y, 0), camera); const hit = touchRoom.hit = ray.intersectObjects(room.knockables, false).find((h) => h.object.visible); if (!hit) return null
+  spot.copy(hit.point); const n = hit.face ? tmp.copy(hit.face.normal).transformDirection(hit.object.matrixWorld) : tmp.set(0, 1, 0); if (n.dot(ray.ray.direction) > 0) n.negate(); spot.addScaledVector(n, 0.16); room.group.worldToLocal(spot); return hit
+}
+
+// ---------------------------------------------------------------- the scenes
+const PATHS = (() => {
+  const c = (pts) => new THREE.CatmullRomCurve3(pts.map((p) => V(...p)), false, 'centripetal')
+  return { cam: c([[0.15, 1.42, 1.75], [0.5, 1.5, 1.2], [1, 1.55, 0.1], [1.15, 1.6, -1.6], [1.15, 2.2, -5], [1.15, 3.2, -11]]), look: c([[-0.35, 1.08, -1.7], [0.1, 1.1, -1.8], [1, 1.3, -3], [1.15, 1.4, -8], [1.15, 1.5, -20], [1.15, 2, -40]]), him: c([[-1.1, 0.62, -0.72], [-0.4, 0.93, -0.55], [0.7, 0.95, -0.9], [1.15, 1.25, -2.4], [1.15, 1.5, -8], [1.15, 1.8, -18]]),
+    in: c([[0.15, 1.42, 1.75], [-0.55, 1.62, 0.5], [-0.72, 1.48, -0.5], [-1.02, 1.2, -1.35], [-1.1, 1.17, -1.8], [-1.1, 1.17, -2.6]]) }
+})()
+const slim = () => camera.aspect < 0.8 // a phone held upright
+const seat = (p, yaw) => { fig.root.position.copy(W(p.x, p.y, p.z)); fig.root.quaternion.copy(WQ).multiply(Q.setFromEuler(E.set(0, yaw, 0))); fig.root.scale.setScalar(1) }
+const gatesA = [], rooms = new Set(); let backTo = null
+const C = {
+  room: {
+    enter({ jumped }) {
+      put(A); before = null; depth(0.08, 7000); outdoors(false); renderer.shadowMap.autoUpdate = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0); room.screen.set(0); room.screen.write?.(undefined, {}); snow.points.visible = true; snow.fall = -1.4; snow.box = 80; snow.hide = new THREE.Box3().setFromPoints([W(-2.5, 0, -2.1), W(2.7, 2.8, 3.5)]); planet.mesh.visible = youA.visible = false; youRoom.visible = true; if (city) city.group.visible = true; for (const g of gatesA) g.group.visible = false
+      fig.suit = 0; fig.pose('sleep'); fig.look(0, 0); Object.assign(ch, { stage: 'dark', knocks: 0, flash: 0, base: 0, p: 0, last: 0, answer: null }); rec = { path: [], knocks: [] }; fresh = false; cam.p.copy(W(0.15, 1.42, 1.75)); cam.l.copy(W(-0.35, 1.08, -1.7)); cam.up.copy(UP); cam.fov = 42; shoot(0, Infinity); score.mix('dark'); score.energy = 0; score.clock = true
+      inkU.uScratch.value = 0; if (jumped) say(LINES.dark, 0); hint(HINTS.knock)
+    },
+    tap() {
+      if (ch.stage === 'dark' || ch.stage === 'window') {
+        const hit = touchRoom(true), kind = hit?.object.userData.kind || 'wood'; score.knock(kind, 0.9); ch.flash = 1; ch.last = ch.t
+        if (ch.stage === 'dark') {
+          if (!ch.knocks) { ch.t0 = ch.t; score.mix('dark') } ch.knocks++; rec.knocks.push({ t: ch.t - ch.t0, kind, p: spot.toArray() })
+          if (ch.knocks === 1) { say('', 0); hint(HINTS.two) } else if (ch.knocks === 2) { hint(HINTS.one); fig.pose('sit'); fig.look(0, -0.3) } else if (ch.knocks === 3) hint('')
+        }
+      }
+    },
+    update(dt) {
+      const hit = touchRoom(), s = ch; s.flash *= Math.exp(-dt * 1.5); youRoom.position.lerp(spot, 1 - Math.exp(-dt * 11)); const lit = clamp(s.knocks / 3)
+      if (s.knocks && rec.path.length < 900 && s.stage !== 'exit' && (s.sample = (s.sample || 0) + dt) > 0.05) { s.sample = 0; rec.path.push([s.t - s.t0, ...youRoom.position.toArray()]) }
+      s.base = damp(s.base, lit, 1.2, dt); youRoom.light.intensity = 0.05 + s.base * 0.75 + s.flash * 1.3; inkU.uScratch.value = clamp(s.base * 1.1 + s.flash * 0.8); room.flash(s.flash ** 1.6 * 0.9)
+      if (s.stage === 'dark' && s.knocks >= 3 && s.t - s.last > 1.15) { // he heard it
+        s.stage = 'heard'; s.at = s.t; const t0 = rec.knocks[0].t, all = rec.knocks.slice(0, 6).map((k) => k.t - t0), span = all.at(-1) || 1, k = span > 2.4 ? 2.4 / span : 1; score.rhythm = all.map((t) => t * k); 
+      }
+      if (s.stage !== 'dark') { const l = tmp.copy(youRoom.position).sub(tmp2.set(-1.1, 1.25, -0.75)), yaw = Math.atan2(-l.x, -l.z); if (s.stage !== 'exit') fig.look(clamp(yaw, -1.2, 1.2), clamp(Math.atan2(l.y, Math.hypot(l.x, l.z)), -0.5, 0.6)); const on = ss(0, 1.2, s.t - s.at); room.lamp.set(on); room.screen.set(on * 0.8) }
+      if (s.stage === 'heard' && s.t - s.at > 1.5) { s.stage = 'answer'; s.at2 = s.t; score.rhythm.forEach((r) => score.knock('wood', 0.7, r + (fig.knockHit || 0))); s.taps = [...score.rhythm]; say(LINES.heard, 5) }
+      if (s.stage === 'answer') { while (s.taps.length && s.t - s.at2 >= s.taps[0]) { s.taps.shift(); fig.knock() } if (!s.taps.length && s.t - s.at2 > score.rhythm.at(-1) + 1.4) { s.stage = 'window'; score.mix('room'); score.step = 0; hint(HINTS.window); s.lineAt = s.t + 2.6 } }
+      if (s.stage === 'window' || s.stage === 'exit') {
+        if (s.lineAt && s.t > s.lineAt) { say(LINES.window, 6); s.lineAt = 0 }
+        s.p = clamp(s.p + (I.push * 0.2 - I.back * 0.2) * dt, 0, city && ready ? 1 : 0.3); if (s.p > 0.02) hint(''); else hint(HINTS.window)
+        snow.fall = damp(snow.fall, 0, 1.1, dt); s.stage = s.p > 0.03 ? 'exit' : 'window'
+      }
+      const p = s.p, pp = p * p * (3 - 2 * p); PATHS.cam.getPoint(pp, tmp); if (slim()) { const k = 1 - ss(0.05, 0.5, p); tmp.x -= 0.5 * k; tmp.z += 0.75 * k } cam.p.copy(W(tmp.x + I.sx * 0.1 * (1 - p), tmp.y + I.sy * 0.05 * (1 - p), tmp.z)); PATHS.look.getPoint(pp, tmp); if (slim()) tmp.x -= 0.42 * (1 - ss(0.05, 0.5, p)); cam.l.copy(W(tmp.x + I.sx * 0.22, tmp.y + I.sy * 0.12, tmp.z)); cam.fov = lerp(42, 50, p); shoot(dt, 6)
+      PATHS.him.getPoint(pp, tmp); seat(tmp, pp < 0.05 ? 0 : lerp(-1.1, 0, ss(0.12, 0.4, pp)) * ss(0.02, 0.1, pp)); fig.pose(pp < 0.04 ? (s.knocks < 2 ? 'sleep' : 'sit') : pp < 0.36 ? 'walk' : pp < 0.6 ? 'float' : 'fly'); if (room.chair) { ch.chairZ ??= room.chair.position.z; room.chair.position.z = ch.chairZ + 0.55 * ss(0.03, 0.12, pp) } fig.walkPhase = pp * 34; fig.suit = ss(0.4, 0.72, pp); room.setWindow(ss(0.12, 0.36, pp)); if (p > 0.03) fig.look(0, 0)
+      const lie = ss(0.55, 0.95, pp); fig.root.rotateX(-1.35 * lie); keyA.intensity = 1.9 * ss(0.45, 0.8, pp); fillA.intensity = 0.22 * ss(0.45, 0.8, pp); score.energy = p * 0.3
+      if (p > 0.02) { spot.set(lerp(1.1, 1.15, p), lerp(1.4, 1.7, p), lerp(-1.7, -23, ss(0.2, 1, pp))) }
+      if (p >= 1) go('city', { carry: true })
+    },
+    leave() { inkU.uScratch.value = 1; room.flash(0); if (room.chair && ch.chairZ !== undefined) room.chair.position.z = ch.chairZ },
+  },
+
+  city: {
+    enter({ carry, back }) {
+      put(A); before = null; depth(0.5, 9000); outdoors(true); room.setWindow(1); room.lamp.set(1); youRoom.visible = false; youA.visible = true; planet.mesh.visible = false; city.group.visible = true; snow.points.visible = true; snow.fall = 0; snow.box = 90; for (const g of gatesA) g.group.visible = true; fig.suit = 1; fig.pose('fly'); fig.look(0, 0); renderer.shadowMap.autoUpdate = false; score.parts.city = true; score.mix('city'); score.clock = true; inkU.uScratch.value = 1
+      Object.assign(ch, { yaw: Math.PI / 2, pitch: 0.02, speed: 16, bank: 0 }); if (carry) P.copy(fig.root.position); else if (back) { P.copy(back.p); ch.yaw = back.yaw; ch.t = 12; ch.speed = 40; ch.been = true } else P.copy(W(1.15, 4, -30))
+      if (!back) { say(LINES.city, 7); hint(HINTS.fly) } if (!carry) this.update(1e-4, true)
+    },
+    update(dt, snap) {
+      const s = ch; s.yaw -= steer(I.x) * 1.25 * dt; s.pitch = damp(s.pitch, steer(I.y) * 1.05, 2.6, dt); s.speed = damp(s.speed, lerp(11, 170, I.push), I.push > 0.2 ? 0.8 : 1.5, dt); s.bank = damp(s.bank, -steer(I.x) * 0.9, 3, dt)
+      const out = Math.hypot(P.x, P.z); if (out > 2350) { const want = Math.atan2(P.x, P.z), d = ((want - s.yaw + Math.PI * 3) % TAU) - Math.PI; s.yaw += clamp(d, -1, 1) * dt * ss(2350, 2650, out) * 2 }
+      fwd.set(-Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), -Math.cos(s.yaw) * Math.cos(s.pitch)); P.addScaledVector(fwd, s.speed * dt)
+      const floor = Math.max(city.heightAt(P.x, P.z), city.heightAt(P.x + fwd.x * s.speed * 0.35, P.z + fwd.z * s.speed * 0.35), 0) + 7, lined = threading(gatesA) // heading into a ring: don't climb over what's behind it
+      if (P.y < floor && !lined) { P.y = damp(P.y, floor, 5, dt); s.pitch = Math.max(s.pitch, 0) } if (P.y > 520) P.y = damp(P.y, 520, 2, dt)
+      hold(P, gatesA, dt); fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(s.pitch, s.yaw, s.bank, 'YXZ')); E.order = 'XYZ'; fig.root.rotateX(-1.32); fig.root.scale.setScalar(1)
+      const right = tmp.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); youA.position.copy(P).addScaledVector(fwd, 7).addScaledVector(right, I.sx * 4.5); youA.position.y += 0.8 + I.sy * 2.6; youA.light.intensity = 26; youA.glow.scale.setScalar(2.4)
+      cam.p.copy(P).addScaledVector(fwd, -(6.2 + s.speed * 0.016)); cam.p.y += 1.9; cam.l.copy(P).addScaledVector(fwd, 16); cam.l.y += 1.2; cam.up.copy(UP).addScaledVector(right, -Math.sin(s.bank * 0.22)).normalize(); cam.fov = lerp(44, 62, clamp(s.speed / 170)); shoot(dt, snap ? Infinity : 7)
+      city.set({ you: youA.position, power: 1, fade: 0, lights: 1 }); snow.you = youA.position; snow.power = 1; score.energy = clamp(s.speed / 170); doorsAlong(gatesA, dt, 420)
+      if (!s.said1 && s.t > 9 && !s.been) { s.said1 = true; say(LINES.cityRings, 7) } if (!s.said2 && s.t > (s.been ? 15 : 24)) { s.said2 = true; say(LINES.cityUp, 7); hint(HINTS.up) } if (!s.said2 && s.t > 9 && hintNow === HINTS.fly && s.speed > 60) hint('')
+      if (P.y > 330 && s.pitch > 0.12 && I.push > 0.3) go('climb')
+    },
+  },
+
+  climb: {
+    enter() { Object.assign(ch, { c: 0, q: 0, y0: P.y, az: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); score.mix('climb'); say(LINES.climb, 6); hint(HINTS.hold); planet.mesh.visible = false; for (const g of gatesA) g.group.visible = false },
+    update(dt) {
+      const s = ch; s.c = clamp(s.c + (0.022 + I.push * 0.105 - I.back * 0.1) * dt); if (s.c >= 1) s.q = clamp(s.q + (0.03 + I.push * 0.17) * dt)
+      const c = s.c, y = s.y0 + 26000 * c ** 3.1 + 90000 * s.q ** 2; P.y = y; P.x += steer(I.x) * 8 * dt; depth(lerp(0.5, 2, ss(0.2, 0.5, c)), 200000); if (s.c > 0.12 && I.push > 0.4) hint('')
+      snow.fall = lerp(1, 26, ss(0, 0.4, c)); snow.box = 90 * Math.pow(100, ss(0.22, 0.92, c)); renderer.shadowMap.autoUpdate = false
+      const el = lerp(lerp(0.25, 1.32, ss(0, 0.2, c)), -0.92, ss(0.5, 0.88, c)), az = s.az + I.sx * 0.35 + c * 0.7, r = lerp(8, 10, c), far = s.q * s.q * 26
+      fig.root.position.copy(P); fig.root.position.y += far; fig.root.quaternion.setFromEuler(E.set(-1.32 * (1 - ss(0, 0.18, c)), ch.az + Math.PI + c * 0.5, Math.sin(T * 0.4) * 0.12)); fig.pose(c > 0.6 ? 'float' : 'fly'); fig.look(0, 0.3)
+      cam.l.copy(P); cam.l.y += lerp(0.3, 3.2 + far * 0.6, ss(0.5, 0.88, c)); cam.p.set(P.x + Math.sin(az) * Math.cos(el) * r, P.y + Math.sin(el + I.sy * 0.12) * r, P.z + Math.cos(az) * Math.cos(el) * r); cam.up.copy(UP); cam.fov = lerp(50, 42, c)
+      eye.p.y += P.y - (s.py ?? P.y); eye.l.y += P.y - (s.py ?? P.y); s.py = P.y; shoot(dt, lerp(3, 9, ss(0, 0.2, c)))
+      youA.position.copy(P).add(tmp.set(Math.sin(az + 1.2) * 2.4 + I.sx * 1.4, 1.6 + I.sy, Math.cos(az + 1.2) * 2.4)); youA.light.intensity = 9; youA.glow.scale.setScalar(1.1); keyA.position.set(-0.5, 0.9, 0.7).lerp(tmp2.copy(camera.position).sub(P).normalize().add(tmp.set(Math.cos(az) * 0.9, 0.25, -Math.sin(az) * 0.9)), ss(0.4, 0.8, c)); keyA.intensity = lerp(1.9, 2.4, c); fillA.intensity = 0.25
+      city.set({ you: youA.position, power: 1 - ss(0, 0.1, c), fade: ss(0.12, 0.7, c), lights: 1 }); city.group.visible = room.group.visible = P.y < 120000; if (c > 0.1) room.group.visible = false; score.energy = 0.35 + 0.4 * I.push
+      if (c >= 1) { view.u.uVeil.value.setScalar(0); veil.a = veil.to = ss(0.12, 0.42, s.q); if (s.q > 0.45) go('ship', { arrive: true }) }
+    },
+    leave() { city.group.visible = true; keyA.position.set(-0.5, 0.9, 0.7); const g = snow.points.geometry; if (ch.flakes) { if (g.isInstancedBufferGeometry) g.instanceCount = ch.flakes; else g.setDrawRange(0, Infinity) } },
+  },
+
+  water: {
+    enter({ jumped }) {
+      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, roll: 0, phi: 1.2, auto: 0, x: 0, h: 0, note: 0, ang: null, spin: 0 }); fig.suit = 1; fig.look(0, 0.1); ocean.setRoll(0); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = false; say(LINES.water, 6); hint(HINTS.wind); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
+      this.update(1e-4, true)
+    },
+    update(dt, snap) {
+      const s = ch, wide = Math.min(camera.aspect, 1.8), ang = Math.atan2(I.y, I.x * wide), rad = Math.hypot(I.x * wide, I.y); let dm = 0
+      if (s.ang !== null && I.moved && rad > 0.14 && s.m < MONTHS + 1) dm -= ((((ang - s.ang + Math.PI * 3) % TAU) - Math.PI) / TAU) * 12; s.ang = ang
+      if (s.stage !== 'now') { dm += (I.push - I.back) * 9 * dt } const idle = I.push > 0.1 && !I.moved; s.auto = damp(s.auto, idle ? 1 : 0, idle ? 2 : 5, dt); if (s.auto < 0.02) s.phi = ang; else s.phi -= I.push * dt * 2.4
+      const m0 = s.m; if (s.stage !== 'now') s.m = clamp(s.m + clamp(dm, -1.5, 1.5), 0, MONTHS); s.spin = damp(s.spin, Math.abs(s.m - m0) / Math.max(dt, 1e-3), 3, dt)
+      if (Math.floor(s.m) !== Math.floor(m0)) { score.play(Math.floor(s.m), 0.13); if (Math.floor(s.m) % 12 === 5) score.knock('metal', 0.18) } $('date').textContent = s.m >= MONTHS ? 'Now' : monthName(s.m); if (s.m > 8 && hintNow === HINTS.wind) hint('')
+      if (s.m >= MONTHS && s.stage !== 'now') { s.stage = 'now'; say(LINES.now, 6); hint(HINTS.rise) }
+      if (s.stage === 'now') { s.rise = clamp((s.rise || 0) + (I.push * 0.24 - I.back * 0.15) * dt); if (s.rise > 0.02) { score.mix('climb'); hint(''); $('date').hidden = true } if (s.rise > 0.5) { view.u.uVeil.value.setScalar(0.42 * (1 - ss(0.8, 1, s.rise))); veil.a = veil.to = ss(0.5, 0.8, s.rise) } }
+      const k = s.roll * s.roll * (3 - 2 * s.roll), z = -s.m * STEP - s.roll * 70, up = (s.rise || 0) ** 2 * 60, h = -0.42 + up; ocean.setRoll(k); const a = bend(s.x, z, h + 0.92, k, P); fig.root.position.copy(P); fig.root.scale.setScalar(1); fig.root.quaternion.setFromEuler(E.set(0, 0, a)); fig.walkPhase = -z * 1.15; fig.pose(s.rise > 0.06 ? 'float' : s.spin > 0.5 ? 'walk' : 'stand')
+      cam.p.set(lerp(slim() ? 0.8 : 1.7, 0, s.roll) - I.sx * 0.3, lerp(1.75, 0, s.roll) + (s.roll > 0 ? P.y + 2.3 * s.roll - 0.5 * (1 - s.roll) - 0.5 + 0.5 * (1 - s.roll) : 0), z + lerp(6.2, 9, s.roll)); cam.p.y = 1.75 + up * 0.8; cam.l.set(0.5, 1.75 + up * 1.15, z - 16); cam.up.copy(UP); cam.fov = lerp(42, 56, s.roll); if (!snap) { const dz = z - (s.pz ?? z); eye.p.z += dz; eye.l.z += dz } s.pz = z; shoot(dt, snap ? Infinity : 4)
+      const sx = lerp(I.sx, Math.cos(s.phi) * 0.62 / camera.aspect * 1.5, s.auto), sy = lerp(I.sy, Math.sin(s.phi) * 0.72, s.auto), sun = tmp.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize(), day = ss(-0.05, 0.17, sun.y) * (1 - k)
+      const near = tmp2.copy(P).add(V(I.sx * 3, 1.4 + I.sy * 2, -6)); youB.position.copy(camera.position).addScaledVector(sun, 420).lerp(near, ss(0.05, 0.45, s.roll)); youB.glow.scale.setScalar(lerp(150, 2.4, ss(0.02, 0.4, s.roll))); youB.light.intensity = 26 * ss(0.3, 0.6, s.roll)
+      const dir = sun.clone().lerp(V(-0.5, 0.75, 0.6), ss(0.1, 0.7, s.roll)).normalize(); ocean.update(T, dt, { m: s.m, sun: dir, day: Math.max(day, 0.6 * ss(0.02, 0.3, s.roll)), you: youB.position, power: ss(0.3, 0.8, s.roll) * 0.9, far: lerp(lerp(70, 115, day), 1500, ss(0.25, 0.95, s.roll) ** 2), fog: lerp(lerp(0.004, 0.36, day), 0, ss(0.1, 0.6, s.roll)), open: Math.max(k, ss(0.05, 0.4, s.roll)) }); ocean.follow(camera.position.z)
+      score.energy = 0.5 * (s.rise || 0); score.riseRate = 0.1
+      if (s.rise >= 1) go('ship', { from: 'water' })
+    },
+    leave() { $('date').hidden = true; score.clock = true },
+  },
+
+  ship: { // open space: go anywhere, in any order
+    enter({ arrive, back, from }) {
+      stageB('space'); depth(0.4, 9000); fig.suit = 1; fig.pose('fly'); fig.look(0, 0); score.clock = true; score.mix('ship', 1.6); $('dock').hidden = false
+      Object.assign(ch, { yaw: 0, pitch: -0.06, speed: 26, bank: 0, to: null, trip: null }); P.copy(HUB)
+      if (back) { P.copy(back.group.getWorldPosition(tmp)).add(V(0, 4, 62)); ch.speed = 0 } else if (from === 'water') { P.add(V(-250, 34, 170)); ch.yaw = -0.975; ch.pitch = -0.08 } else P.add(V(-18, 46, 330))
+      if (!seen.has('shipSeen')) { seen.add('shipSeen'); say(LINES.ship, 7); hint(HINTS.ship); ch.first = true } else if (score.parts.rooms > 2 && !seen.has('told')) { seen.add('told'); say(LINES.leave, 7) }
+      if (arrive || from) { view.u.uVeil.value.setScalar(0); veil.a = 1; veilTo(0, 1.1, null) } this.update(1e-4, true)
+    },
+    leave() { $('dock').hidden = true },
+    update(dt, snap) {
+      const s = ch, turnTo = (dir, k) => { const y = Math.atan2(-dir.x, -dir.z), p = Math.asin(clamp(dir.y / dir.length(), -1, 1)); s.yaw += ((((y - s.yaw + Math.PI * 3) % TAU) + TAU) % TAU - Math.PI) * (1 - Math.exp(-dt * k)); s.pitch = damp(s.pitch, p, k, dt) }
+      if (s.trip) { // on the way to another world
+        s.trip.k = clamp(s.trip.k + dt * (0.13 + I.push * 0.12)); const m = s.trip.place.mesh, e = s.trip.k ** 2.2, r = m.scale.x; tmp.copy(m.position).sub(s.trip.from); const L = tmp.length(); P.copy(s.trip.from).addScaledVector(tmp, (e * (L - r * 1.02)) / L); turnTo(tmp.copy(m.position).sub(P), 2.5); s.speed = 60 + 300 * s.trip.k; I.x *= 1 - dt * 2
+        const toSea = s.trip.place.id === 'water'; if (toSea) yearsWorld.u.uMist.value = ss(0.6, 0.95, s.trip.k); view.u.uVeil.value.setScalar(toSea ? 0.42 : 0); veil.a = veil.to = ss(0.86, 1, s.trip.k)
+        if (s.trip.k >= 1) { yearsWorld.u.uMist.value = 0; if (toSea) go('water'); else { go('city', { back: { p: V(300, 330, 500), yaw: Math.PI / 2 - 0.5 } }); veilTo(0, 1.4, null) } return }
+      } else if (s.to) { // picked by name: fly there for them
+        const g = s.to, goal = g.group ? g.group.getWorldPosition(V()).add(V(0, 0, 58)) : null
+        if (goal) { tmp.copy(goal).sub(P); const d = tmp.length(); if (d < 5) { s.to = null; s.speed = 14 } else { s.speed = 0; P.addScaledVector(tmp, (Math.min(170, d * 1.8) * dt) / d); turnTo(d > 70 ? tmp : tmp.set(0, 0, -1), 3) } }
+        else if (g.mesh) this.leaveFor(g); else { const out = V(HUB.x, HUB.y + (P.z > HUB.z - 40 ? 105 : 0), P.z > HUB.z - 40 ? HUB.z - 60 : Z_END - 30); tmp.copy(out).sub(P); s.speed = 0; P.addScaledVector(tmp.normalize(), 120 * dt); turnTo(tmp.set(0, 0, -1), 2.5) }
+        if (I.push > 0.6 && I.hold && s.t > 1) s.to = null
+      } else {
+        s.yaw -= steer(I.x) * 1.2 * dt; s.pitch = damp(s.pitch, steer(I.y) * 1.15, 2.4, dt); s.speed = damp(s.speed, lerp(7, 105, I.push) * (1 - Math.min(1, I.back * 1.6)), I.push > 0.2 ? 0.9 : 1.4, dt)
+        const off = tmp.copy(HUB).sub(P), far = off.length(); if (far > 430) { s.yaw = s.yaw; turnTo(off, 0.9 * ss(430, 620, far)) }
+      }
+      s.bank = damp(s.bank, s.trip ? 0 : -steer(I.x) * 0.9, 3, dt); fwd.set(-Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), -Math.cos(s.yaw) * Math.cos(s.pitch)); if (!s.trip) { P.addScaledVector(fwd, s.speed * dt); hold(P, ship.gates, dt); if (!threading(ship.gates)) { P.sub(HUB); ship.push(P, 2.2); P.add(HUB) } }
+      fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(s.pitch, s.yaw, s.bank, 'YXZ')); E.order = 'XYZ'; fig.root.rotateX(-1.32); fig.root.scale.setScalar(1)
+      const right = tmp.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); youB.position.copy(P).addScaledVector(fwd, 7).addScaledVector(right, I.sx * 4.5); youB.position.y += 0.8 + I.sy * 2.6; youB.glow.scale.setScalar(2.4); youB.light.intensity = 26
+      cam.p.copy(P).addScaledVector(fwd, -(7 + s.speed * 0.012)); cam.p.y += 2; cam.l.copy(P).addScaledVector(fwd, 18); cam.l.y += 1.2; cam.up.copy(UP).addScaledVector(right, -Math.sin(s.bank * 0.2)).normalize(); cam.fov = lerp(46, 58, clamp(s.speed / 160)); if (!snap && s.prev) { tmp2.copy(P).sub(s.prev); eye.p.add(tmp2); eye.l.add(tmp2) } s.prev = P.clone(); shoot(dt, snap ? Infinity : 6)
+      const near = tmp2.copy(youB.position).sub(HUB).clone(); ship.update(T, dt, near, rooms); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); yearsWorld.update(T); earth.update(T); score.energy = 0.12 + 0.6 * clamp(s.speed / 105); doorsAlong(ship.gates, dt, 230); if (now !== 'ship') return
+      if (!s.trip) for (const w of PLACES) { const q = w.mesh ? w.mesh.position : hole.centre, top = V(0, w.mesh ? w.mesh.scale.x * 1.12 : 330, 0).add(q); label(w.id, top, P.distanceTo(HUB) > 150); if (w.mesh && !s.to && P.distanceTo(HUB) > 235 && I.push > 0.5 && tmp.copy(q).sub(P).normalize().dot(fwd) > 0.955) this.leaveFor(w) } else hideLabels()
+      if (s.first && s.t > 9 && !s.said) { s.said = true; say(LINES.roam, 6) } if (s.t > 16) hint(''); if (s.first && s.t > 45 && !s.said2) { s.said2 = true; say(LINES.leave, 7) }
+      if (P.z < Z_END - 6 && !s.trip && Math.hypot(P.x, P.y - R0) < 170) go('canyon', { carry: true })
+    },
+    leaveFor(place) { ch.trip = { place, from: P.clone(), k: 0 }; ch.to = null; say(''); hint(''); score.whoosh(0.5) },
+  },
+
+  inside: { // a project's own little world
+    enter({ gate, from }) {
+      backTo = { gate, from }; rooms.add(gate.id); score.parts.rooms = rooms.size; document.querySelector(`#dock [data-id="${gate.id}"]`)?.classList.add('been'); const w = worlds[gate.id], c = doors.inside(gate, camera); ch.w = w; ch.k = 1 / gate.scale; const inv = tmp.copy(P).applyMatrix4(gate.group.matrixWorld.clone().invert()); P.copy(inv); Q.setFromRotationMatrix(gate.group.matrixWorld).invert(); fig.root.quaternion.premultiply(Q)
+      cam.p.copy(c.position); cam.l.copy(c.position).add(V(0, 0, -20).applyQuaternion(c.quaternion)); cam.up.copy(UP).applyQuaternion(c.quaternion); eye.fov = camera.fov / (camera.aspect < 0.8 ? 1.42 : 1); shoot(0, Infinity); put(w.scene); before = null; depth(0.1, 600); ch.you = V(0, 1, w.centre.z + 4); score.whoosh(0.4); score.mix('inside'); say(''); document.body.classList.toggle('day', gate.id !== 'no-heat'); hint(HINTS.back)
+      const p = PROJECTS[gate.id]; $('p-name').textContent = p.name; $('p-kind').textContent = p.kind; $('p-text').textContent = p.text; $('p-link').hidden = !p.link; if (p.link) { $('p-link').href = p.link; $('p-link').textContent = p.go } $('p-live').textContent = p.note || ''; $('p-back').textContent = from === 'ship' ? 'Back to the ship' : 'Back to New York'
+    },
+    update(dt) {
+      const s = ch, w = s.w; if (s.t > 0.9) $('project').hidden = false; if (s.t > 7) hint('')
+      P.lerp(tmp.set(camera.aspect < 0.8 ? 1.6 : 2.5, 1.9 + Math.sin(T * 0.7) * 0.2, -11), 1 - Math.exp(-dt * 1.5)); fig.root.position.copy(P); fig.root.scale.setScalar(damp(fig.root.scale.x === 1 && s.t < 0.05 ? s.k : fig.root.scale.x, 1, 1, dt)); fig.root.quaternion.slerp(Q.setFromEuler(E.set(-0.25, 0.45, 0.12 * Math.sin(T * 0.5))), 1 - Math.exp(-dt * 2)); fig.pose('float'); fig.look(0.2, 0.1)
+      cam.p.set(I.sx * 2.6, 1.5 + I.sy * 1.1, -4.6); cam.l.copy(w.centre); if (camera.aspect > 1.2) cam.l.x -= 2.8; cam.up.copy(UP); cam.fov = 46; shoot(dt, 2.2)
+      ray.setFromCamera(tmp2.set(I.x, I.y, 0), camera); const d = ray.ray.direction, o = ray.ray.origin, z = w.centre.z + 4, k = (z - o.z) / (d.z || -1e-3); if (k > 0) s.you.lerp(tmp.copy(o).addScaledVector(d, k), 1 - Math.exp(-dt * 10)); w.update(T, dt, s.you, camera.position); if (!PROJECTS[backTo.gate.id].note) $('p-live').textContent = w.readout?.() || ''; score.energy = 0.2
+    },
+    leave() { $('project').hidden = true; document.body.classList.remove('day'); fig.root.scale.setScalar(1) },
+  },
+
+  canyon: {
+    enter({ carry, stage }) {
+      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('hole', 0.35); score.energy = 0; score.clock = false; Object.assign(ch, { stage: 'drift', z: Z_END - (carry ? 4 : 30), x: 0, y: 0, p: 0, strain: 0, tilt: 0, speed: carry ? 60 : 16 }); say(LINES.canyon, 8); hint(HINTS.drift); if (!carry) this.update(1e-4, true)
+      if (carry) { ch.x = P.x; ch.y = P.y - R0 }
+    },
+    update(dt, snap) {
+      const s = ch, end = Z_END - 905; ship.group.visible = s.z > Z_END - 420; yearsWorld.mesh.visible = earth.mesh.visible = s.stage === 'drift'; const right = ss(-840, -900, s.z - Z_END)
+      s.speed = damp(s.speed, s.stage === 'drift' ? lerp(5, 74, I.push) : 0, 1.1, dt); s.z = Math.max(end, s.z - s.speed * dt); s.x = damp(s.x, steer(I.x) * 9 * (1 - right), 0.8, dt); s.y = damp(s.y, steer(I.y) * 6 * (1 - right), 0.8, dt); s.x = clamp(s.x, -170, 170); P.set(s.x, R0 + s.y, s.z)
+      s.tilt = damp(s.tilt, 1 - right, 0.7, dt); fig.pose('float'); const w = s.tilt; fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(-0.35 * w + Math.sin(T * 0.23) * 0.12 * w, (Math.PI * 0.86 + Math.sin(T * 0.17) * 0.25) * w, (0.95 + Math.sin(T * 0.19) * 0.1) * w))
+      if (s.stage === 'drift' && s.z <= end + 1) { s.stage = 'look'; say(LINES.look, 7); hint(HINTS.look) }
+      if (s.stage === 'look') { s.p = clamp(s.p + (I.push * 0.15 - I.back * 0.15) * dt); if (s.p >= 1) { s.stage = 'let'; say(LINES.let, 0); hint(HINTS.let) } }
+      if (s.stage === 'let') { s.strain = clamp(s.strain + dt / 3); score.mix('strain', 0.8); score.riseRate = 0.22; if (!I.hold && I.push < 0.3) { go('fall'); return } }
+      const p = s.p, e = p * p * (3 - 2 * p), b = Math.PI * e + I.sx * lerp(0.5, 0.42, e), r = lerp(lerp(9.5, 6.5, right), 0.62 - s.strain * 0.04, ss(0.15, 1, p) ** 0.7), hd = fig.head.getWorldPosition(tmp2), sh = s.strain * 0.004; const mid = tmp.copy(P).lerp(hd, ss(0.1, 0.6, p))
+      cam.p.set(mid.x + Math.sin(b) * r + Math.sin(T * 41) * sh, mid.y + lerp(1.1, 0.02, e) + I.sy * lerp(1.6, 0.12, e) + Math.sin(T * 47) * sh, mid.z + Math.cos(b) * r); cam.l.copy(mid); cam.l.z -= lerp(3, 0, ss(0, 0.3, p)); cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = s.z - (s.pz ?? s.z); eye.p.z += dz; eye.l.z += dz } s.pz = s.z; shoot(dt, snap ? Infinity : lerp(2.4, 6, e))
+      youB.position.copy(P).add(V(I.sx * 5 * (1 - e) + Math.sin(b) * 1.1 * e + I.sx * e * 0.8, 0.8 + I.sy * 3 * (1 - e) + 0.5 * e, lerp(-7, Math.cos(b) * 1.4, e))); youB.glow.scale.setScalar(lerp(2.2, 0.5, e)); youB.light.intensity = lerp(22, 1.2, e); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); hole.u.uYou?.value.copy(youB.position)
+      if (ship.group.visible) ship.update(T, dt, tmp.copy(youB.position).sub(HUB).clone(), rooms)
+      if (s.t > 7 && I.push > 0.3 && s.stage === 'drift') hint('')
+    },
+  },
+
+  fall: {
+    enter() { Object.assign(ch, { f: 0, b0: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); say(''); hint(''); score.mix('fall', 0.4); score.riseRate = -0.35; score.whoosh(0.7); fig.pose('fall'); hint(HINTS.fall) },
+    update(dt) {
+      const s = ch; s.f = clamp(s.f + dt * (I.hold && s.t > 0.6 ? 0.3 : 0.15)); const f = s.f, d0 = P.z - hole.centre.z; const d = lerp(655, 74, ss(0.12, 1, f) ** 1.5), turn = ss(0, 0.32, f); P.set(0, R0, hole.centre.z + d); const full = s.b0 < 0 ? -TAU : TAU, b = lerp(s.b0, Math.abs(s.b0) < 1.6 ? 0 : full, turn), r = lerp(0.62, 6.5, ss(0, 0.4, f))
+      fig.root.position.set(0, R0 - f * 0.4, P.z - 26 * ss(0.4, 1, f)); fig.root.quaternion.setFromEuler(E.set(0.35 * ss(0.1, 0.5, f), 0, Math.sin(T * 0.6) * 0.2 * f)); fig.root.scale.set(1, 1, 1); fig.look(0, 0)
+      cam.p.set(Math.sin(b) * r + I.sx * f, R0 + lerp(0.7, 1.3, turn) + I.sy * f * 0.6, P.z + Math.cos(b) * r); cam.l.set(0, R0 + lerp(0.7, 0.2, turn), P.z - ss(0.1, 0.4, f) * 30); cam.up.set(Math.sin(f * 1.1) * 0.6, 1, 0).normalize(); cam.fov = lerp(42, 74, ss(0.4, 1, f)); const dz = P.z - (s.pz ?? P.z); eye.p.z += dz; eye.l.z += dz; s.pz = P.z; shoot(dt, 7)
+      youB.position.set(I.sx * 2, R0 + 1 + I.sy, P.z - 5); youB.light.intensity = 10 * (1 - f); hole.u.uYou?.value.copy(youB.position); canyon.update(T, dt, V(0, 0, 999)); view.u.uVeil.value.setScalar(0); veil.a = veil.to = ss(0.8, 0.98, f); if (f > 0.8) score.mix('silence', 0.25); if (f >= 1) go('home', { fell: true })
+    },
+    leave() { canyon.group.visible = canyon.lights.visible = false; hole.u.uYou?.value.set(0, 0, 0) },
+  },
+
+  home: {
+    enter() {
+      put(A); before = null; depth(0.05, 900); outdoors(false); room.group.visible = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0.9); room.screen.set(0.8); snow.points.visible = false; planet.mesh.visible = false; city.group.visible = false; for (const g of gatesA) g.group.visible = false; youA.visible = false; youRoom.visible = true; youRoom.light.intensity = 0.8; renderer.shadowMap.autoUpdate = true; fig.suit = 0; fig.pose('sit'); fig.look(0, -0.2); ocean.group.visible = true; inkU.uScratch.value = 1
+      Object.assign(ch, { stage: 'far', q: 0, r: 0, rt: 0, next: 0 }); veil.a = 1; veilTo(1, 9, 0); seat(V(-1.1, 0.62, -0.72), 0); score.mix('silence', 0.2); score.clock = true; say(LINES.black, 5); hint(''); if (!rec.knocks.length || rec.path.length < 2) rec = structuredClone(SAMPLE); const end = Math.min(12, rec.path.at(-1)[0] + 1.2); ch.len = Math.max(end, rec.knocks.at(-1).t + 2); this.update(1e-4, true)
+    },
+    replay(dt) { // the visitor, as he saw them
+      const s = ch, t0 = s.rt; s.rt += dt; if (s.rt > s.len) { s.rt = 0; s.i = 0 } const path = rec.path; s.i ||= 0; while (s.i < path.length - 2 && path[s.i + 1][0] < s.rt) s.i++; const a = path[s.i], b = path[s.i + 1] || a, k = clamp((s.rt - a[0]) / Math.max(0.01, b[0] - a[0])); youRoom.position.set(lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k))
+      s.flash = (s.flash || 0) * Math.exp(-dt * 2); for (const n of rec.knocks) if (n.t >= t0 && n.t < s.rt) { s.flash = 1; score.knock(n.kind, s.stage === 'far' ? 0.5 * ss(0.1, 0.9, s.q) : s.stage === 'say' ? 0.35 : 0.6, 0, s.stage !== 'near'); s.heard = 3 }
+      room.flash(s.flash * 0.35); youRoom.light.intensity = 0.8 + s.flash * 1.6; s.heard = Math.max(0, (s.heard || 0) - dt)
+    },
+    update(dt, snap) {
+      const s = ch; if (s.stage !== 'sent') this.replay(dt)
+      if (s.stage === 'far') {
+        if (s.t > 5.5 && !s.said) { s.said = true; veilTo(0, 1.2, 0); score.mix('far', 2); say(LINES.back, 7); hint(HINTS.near) } if (s.said) s.q = clamp(s.q + (0.02 + I.push * 0.16 - I.back * 0.12) * dt); if (s.q >= 1) { s.stage = 'near'; score.mix('home'); say(LINES.home, 6); hint(HINTS.hold); s.nearAt = s.t }
+        const e = 1 - (1 - s.q) ** 3; cam.p.copy(W(0.15 + I.sx * lerp(3, 0.1, e), lerp(1.7, 1.42, e) + I.sy * lerp(2, 0.05, e), lerp(150, 1.75, e))); cam.l.copy(W(lerp(0.1, -0.35, e), lerp(1.35, 1.08, e), -1.7)); cam.fov = 42; cam.up.copy(UP); if (slim()) { cam.p.add(tmp.copy(W(-0.5 * e, 0, 0.75 * e)).sub(W(0, 0, 0))); cam.l.add(tmp.copy(W(-0.42 * e, 0, 0)).sub(W(0, 0, 0))) } shoot(dt, snap ? Infinity : 5)
+      } else if (s.stage === 'near') {
+        s.r = clamp(s.r + (I.push * 0.17 - I.back * 0.17) * dt); if (s.r > 0.05) hint(''); if (s.r > 0.3 && !s.said2) { s.said2 = true; say(LINES.through, 5) } const p = s.r, e = p * p * (3 - 2 * p), way = ss(0, 0.7, p), turn = ss(0.7, 0.9, p); PATHS.in.getPoint(way, tmp); const back = Math.max(-2.1, -1.72 - this.span()); room.hideWall(p > 0.68 ? 1 : 0)
+        const x = tmp.x, y = tmp.y, z = lerp(tmp.z, back - 0.0, turn), yaw = Math.PI * turn; cam.p.copy(W(x + I.sx * 0.06 * (1 - turn), y, z)); if (slim()) cam.p.add(V().copy(W(-0.5, 0, 0.75)).sub(W(0, 0, 0)).multiplyScalar(1 - ss(0, 0.4, p))); const l0 = tmp2.set(lerp(slim() ? -0.77 : -0.35, -1.1, ss(0, 0.3, p)), lerp(1.08, 1.17, ss(0, 0.3, p)), -1.7), ahead = V(x - Math.sin(yaw) * 2, y, z - Math.cos(yaw) * 2); cam.l.copy(p < 0.45 ? W(l0.x, l0.y, Math.min(l0.z, z - 0.6)) : W(ahead.x, ahead.y, ahead.z)); shoot(dt, 9); youRoom.glow.visible = true
+        if (p >= 1) { s.stage = 'say'; say(LINES.say, 0); $('say').hidden = false; $('message').value = ''; $('message').focus({ preventScroll: true }) }
+      } else { // looking out of his screen
+        const z = -1.72 - this.span(); cam.p.copy(W(-1.1 + I.sx * 0.05, 1.17 + I.sy * 0.03, z)); cam.l.copy(W(-1.1 + I.sx * 0.02, 1.17, 0)); shoot(dt, 5)
+        if (s.stage === 'say') { const l = tmp.copy(youRoom.position).sub(tmp2.set(-1.1, 1.25, -0.75)); fig.look(s.heard ? clamp(Math.atan2(-l.x, -l.z), -1.2, 1.2) : 0, s.heard ? 0.1 : -0.1) }
+        if (s.stage === 'sent') { const t = s.t - s.at; fig.pose(t > 0.8 ? 'lean' : 'sit'); fig.look(0, 0.08); room.lamp.set(0.9 + 0.5 * ss(0.5, 3, t)); youRoom.position.lerp(tmp.set(-1.1, 1.25, -1.45), 1 - Math.exp(-dt * 1.4)); youRoom.light.intensity = damp(youRoom.light.intensity, 1.5, 1, dt); if (t > 6.5) veilTo(1, 1.4, 0); if (t > 8.6 && !s.done) { s.done = true; $('end').hidden = false; $('end').querySelector('.card').classList.add('rise'); score.quiet(3) } }
+      }
+    },
+    span() { const f = Math.tan((camera.fov * Math.PI) / 360); return Math.min(0.22 / f, 0.39 / (f * camera.aspect)) * 1.07 },
+    leave() { $('say').hidden = true; room.hideWall(0); snow.points.visible = true },
+  },
+}
+const drawHole = (r) => hole.draw(r, camera)
+
+/** True while going through a ring, with room for one fast frame past it, so nothing solid shoves us aside first. */
+const threading = (gates) => gates.some((g) => { const l = g.group.worldToLocal(tmp.copy(P)); return l.z > -6 && l.z < 40 && Math.hypot(l.x, l.y) < 7 })
+/** Eases the flight onto the middle of a ring when it's nearly there. */
+function hold(p, gates, dt) { for (const g of gates) { tmp.copy(p); g.group.worldToLocal(tmp); const r = Math.hypot(tmp.x, tmp.y); if (tmp.z > 0 && tmp.z < 16 && r < 9) { const f = 1 - Math.exp(-dt * 1.8); tmp.x *= 1 - f; tmp.y *= 1 - f; p.copy(g.group.localToWorld(tmp)) } } }
+/** Draws the world behind the nearest ring, names the rings, and notices when we pass through one. */
+function doorsAlong(gates, dt, reach) {
+  for (const g of gates) g.group.getWorldPosition(g.at ||= V())
+  const ahead = gates.filter((g) => g.at.distanceTo(P) > 14 && g.group.worldToLocal(tmp.copy(P)).z > 0.5).sort((a, b) => a.at.distanceTo(P) - b.at.distanceTo(P)).slice(0, now === 'ship' ? 1 : 2)
+  let best = null, bd = reach; for (const g of gates) { g.spin.rotation.z += dt * 0.12; g.u.uT.value = T; g.local = g.group.worldToLocal(tmp.copy(P)).clone(); const d = g.at.distanceTo(P); label(g.id, tmp2.set(0, 6.6, 0).applyMatrix4(g.group.matrixWorld), ahead.includes(g) && d < (now === 'ship' ? 190 : reach * 1.6)); if (g.local.z > -1 && d < bd) { bd = d; best = g } }
+  for (const g of gates) if (g !== best) g.u.uOn.value = damp(g.u.uOn.value, 0, 4, dt)
+  if (best && worlds) { const w = worlds[best.id]; w.update(T, dt); doors.draw(best, w, camera, ss(reach, reach * 0.62, bd), T) }
+  for (const g of gates) { if (g.was > 0 && g.local.z <= 0 && Math.hypot(g.local.x, g.local.y) < 5) { g.was = 0; const from = now; go('inside', { gate: g, from }); return } g.was = g.local.z }
+}
+async function leaveWorld() {
+  if (jumping || now !== 'inside') return; jumping = true; const { gate, from } = backTo; veilTo(1, 9, 0); score.whoosh(0.35); await sleep(380); for (const g of [...gatesA, ...ship.gates]) g.was = 0
+  if (from === 'ship') go('ship', { back: gate }); else { const d = V(0, 0, -1).transformDirection(gate.group.matrixWorld); go('city', { back: { p: gate.group.position.clone().addScaledVector(d, 30).add(V(0, 14, 0)), yaw: Math.atan2(-d.x, -d.z) } }) }
+  veilTo(0, 3, null); jumping = false
+}
+
+// ---------------------------------------------------------------- buttons and pages
+$('p-back').onclick = leaveWorld
+$('sound').onclick = () => { score.toggle(); $('sound').blur() }
+addEventListener('pointerup', (e) => { if (e.target === film) score.start() }) // on a touch screen, sound is only allowed once the finger lifts
+document.addEventListener('visibilitychange', () => { if (!document.hidden && score.ctx) score.start() })
+const bars = [...$('sound').querySelectorAll('i')], soundWord = $('sound').querySelector('span')
+const wave = new Float32Array(256), heights = [0, 0, 0, 0]
+function showSound() { // the label says what is true now, and the bars move with the real output
+  const on = score.on, word = on ? 'Sound is on' : score.muted ? 'Sound is off' : 'Turn sound on'; if (soundWord.textContent !== word) { soundWord.textContent = word; $('sound').classList.toggle('off', !on) }
+  if (on) score.meter.getFloatTimeDomainData(wave)
+  bars.forEach((b, i) => { let top = 0; if (on) for (let k = i * 64; k < i * 64 + 64; k++) top = Math.max(top, Math.abs(wave[k])); heights[i] = Math.max(top, heights[i] * 0.93); b.style.transform = `scaleY(${clamp(0.15 + 1.6 * Math.sqrt(heights[i]), 0.15, 1).toFixed(2)})` })
+}
+$('notes-btn').onclick = () => { const n = $('notes'); n.hidden = !n.hidden; $('notes-btn').setAttribute('aria-pressed', !n.hidden); $('notes-btn').blur() }
+let paused = false
+function closeSheets() { $('facts').hidden = $('end').hidden = true; paused = false; score.mute(score.muted) }
+const openFacts = () => { $('facts').hidden = false; paused = true; if (score.ctx) score.master.gain.setTargetAtTime(0, score.ctx.currentTime, 0.2); $('f-close').focus() }
+$('facts-btn').onclick = $('e-facts').onclick = openFacts; $('f-close').onclick = () => { $('facts').hidden = true; paused = false; score.mute(score.muted) }
+$('again').onclick = () => { rooms.clear(); seen.clear(); score.parts = { city: false, water: false, rooms: 0 }; for (const b of $('dock').children) b.classList.remove('been'); jump('room') }
+$('pass').onclick = async () => { const b = $('pass'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Copied' } catch { b.textContent = location.href } }
+$('message').oninput = () => score.key()
+$('say').onsubmit = (e) => { e.preventDefault(); if (now !== 'home' || ch.stage !== 'say') return; const text = $('message').value.trim(); if (!text) { $('message').focus(); return } ch.stage = 'sent'; ch.at = ch.t; $('message').blur(); $('say').hidden = true; say(text, 5); score.resolve(); $('sent').textContent = 'This is a first version, so your message wasn’t sent to anyone.' }
+for (const [, p] of Object.entries(PROJECTS)) { const li = document.createElement('li'), s = document.createElement('small'), d = document.createElement('div'), n = document.createElement(p.link ? 'a' : 'b'); s.textContent = p.kind; n.textContent = p.name; if (p.link) { n.href = p.link; n.target = '_blank'; n.rel = 'noopener' } const b = document.createElement('b'); b.append(n); d.append(b, `. ${p.text}`); li.append(s, d); $('f-projects').append(li) }
+
+// ---------------------------------------------------------------- run
+let ready = false, last = performance.now(), slow = 0, frames = 0
+function step(dt) {
+  T += dt; ch.t += dt; tickInk(T); readInput(dt); C[now].update(dt); room.clock(T); fig.update(T, dt); if (scene === A && snow.points.visible) snow.update(dt, camera); score.update(dt)
+  veil.a = damp(veil.a, veil.to, veil.k, dt); view.u.uVeilA.value = veil.a > 0.995 ? 1 : veil.a < 0.004 ? 0 : veil.a
+}
+const casters = []; for (const root of [A, B]) root.traverse((o) => { if (o.isLight && o.castShadow) casters.push(o) })
+let turn = 0
+const draw = () => { turn++; casters.forEach((l, i) => { l.shadow.autoUpdate = l.intensity > 0.01 && (turn + i) % 2 === 0 }); view.render(scene, camera, before) } // lights that are off cast nothing; the rest take turns
+function loop(t) {
+  requestAnimationFrame(loop); const raw = (t - last) / 1000; last = t; showSound(); if (paused || window.__hold) return; step(clamp(raw, 0.001, 0.05)); draw()
+  if (ready && document.visibilityState === 'visible' && raw < 0.2) { slow = lerp(slow, raw > 1 / 42 ? 1 : 0, 0.02); if (++frames > 150 && slow > 0.6 && quality > 0.5) { quality *= 0.82; slow = frames = 0; fit() } }
+}
+fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); requestAnimationFrame(loop)
+;(async () => {
+  await sleep(60); city = await makeCity({ slice: 7 }); A.add(city.group); city.set({ you: V(0, -999, 0), power: 0, fade: 0, lights: 1 })
+  await city.warm?.(renderer, camera)
+  const ring = (id, at, from) => { const g = makeGate(2.4); g.id = id; g.group.position.copy(at); g.group.rotation.y = Math.atan2(from.x - at.x, from.z - at.z); g.group.updateMatrixWorld(true); A.add(g.group); gatesA.push(g) }
+  const n = city.places.noHeat.clone(), r = city.places.rockefeller.clone(); n.y = Math.max(n.y, 34); r.y = Math.max(r.y, 30); ring('no-heat', n, HOME); ring('christmas-map', r, n); for (const g of gatesA) g.group.visible = false
+  worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe() }); ready = true
+  for (const id of Object.keys(PROJECTS)) { await sleep(120); void worlds[id] } // built ahead, one at a time
+  for (const id of Object.keys(PROJECTS)) { renderer.compile(worlds[id].scene, camera); await sleep(30) } renderer.compile(B, camera)
+})()
+Object.assign(window, { film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, get city() { return city }, get worlds() { return worlds }, get rec() { return rec } } })
