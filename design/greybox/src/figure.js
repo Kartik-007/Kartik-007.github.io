@@ -366,7 +366,7 @@ const skin = (geo, skeleton, uGrow, worn) => {
 
 /* ------------------------------------------------------------------ poses */
 
-const E = new THREE.Euler(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), mat = new THREE.Matrix4()
+const E = new THREE.Euler(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), mat = new THREE.Matrix4()
 /** Turns for every bone, plus a shift of the hips. All angles in radians: x+ leans back / swings forward, z leans, y turns. */
 const CHAIN = BONES.map((_, i) => { const c = []; for (; i >= 0; i = UP[i]) c.unshift(i); return c }), AT = { p: V(), q: new THREE.Quaternion() }, v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), LIMB = Object.fromEntries(SIDES.flatMap(([S]) => [['arm' + S, ['arm', 'fore', 'hand']], ['leg' + S, ['thigh', 'shin', 'foot']]].map(([k, l]) => [k, l.map((n) => B[n + S])]))), KEEP = [0, 1, 2].map(() => new THREE.Quaternion())
 class Pose {
@@ -398,8 +398,13 @@ class Pose {
   ground() { let y = 9; for (const [S] of SIDES) { const { p, q } = this.at('foot' + S); for (const z of [0.08, -0.2]) y = min(y, V(0, -0.082, z).applyQuaternion(q).add(p).y) } this.hip.y -= y + STAND; return this }
 }
 
-const BODY = newBody(), FEET = [newFoot(), newFoot()], v6 = V(), v7 = V(), FLOOR = new Set(['stand', 'sit', 'lean', 'sleep', 'kneel'])
-/** Every pose fills P for the moment t. f: { bulk 0..1, walk phase, walk speed, knock age, knock hold, shift of the typing hands }. */
+const BODY = newBody(), FEET = [newFoot(), newFoot()], v6 = V(), v7 = V(), FLOOR = new Set(['stand', 'sit', 'lean', 'sleep', 'kneel', 'stir1', 'stir2', 'listen', 'rap'])
+// The end, at his real desk (src/room.js), measured from where he sits. Changes between these poses are planned hand by hand (see `carry`), so nothing goes through the desk.
+// WAKE: seconds each takes to arrive (fig.ease 0.8 is normal speed). GLASS: where his knuckles meet the monitor. RAP: how far they are from it, one number for each drawing after rap(), then resting.
+const DESK = 0.74 - SIT, WAKE = { stir1: 0.3, stir2: 0.95, listen: 0.34, rap: 0.9 }, GLASS = V(0.08, 0.515, -0.989), RAP = [0.055, 0.085, 0, 0.026, 0.034], NEAR = 0.028, RAP_HIT = 2 / 24
+const FIST = [V(-0.42, -0.85, -0.42), V(-0.6, -0.65, 0.35)].map((d, i, a) => { const at = V(...THUMB).normalize(), q = a.map((e) => new THREE.Quaternion().setFromUnitVectors(at, e.clone().normalize())); return i ? q[0].invert().multiply(q[1]) : q[0] }) // the thumb, folded under the fingers
+
+/** Every pose fills P for the moment t. f: { bulk 0..1, walk phase, walk speed, knock age, knock hold, shift of the typing hands, seconds in this pose, rap age }. */
 const POSES = {
   stand(P, t, f) {
     const o = lerp(0.09, 0.24, f.bulk), b = sin(t * 0.8) * 0.012
@@ -437,6 +442,35 @@ const POSES = {
     P.reach('arm', 'L', V(0.04, y + 0.07, -0.56), V(-1, -0.3, -0.35)).aimHand('L', V(1, -0.15, 0.1), V(0.1, -1, 0)).curl('L', 0.4)
   },
   lean(P, t, f) { POSES.sit(P, t, f, 1) },
+  stir1(P, t, f) { // still asleep, but something got through: a jolt, then he settles the other way round
+    const s = f.since, j = ss(0.02, 0.15, s) * (1 - ss(0.2, 0.75, s)), b = sin(t * 1.15), y = DESK
+    P.rot('hips', -0.3 + 0.03 * j, 0, -0.05).rot('spine', -0.42 + 0.012 * b + 0.06 * j, 0.08, -0.12).rot('chest', -0.46 + 0.016 * b + 0.06 * j, 0.1, -0.09).rot('neck', -0.16 + 0.16 * j, -0.15 + 0.2 * j, 0).rot('head', 0.02 + 0.12 * j, -0.62 + 0.45 * j, -0.2)
+    for (const [S, s] of SIDES) P.reach('leg', S, V(s * 0.16, 0.082 - SIT, s > 0 ? -0.33 : -0.24), V(s * 0.25, 0.3, -1)).flatFoot(S, 0.25)
+    P.reach('arm', 'R', V(-0.05, y + 0.118, -0.55), V(1, 0.02, -0.1)).aimHand('R', V(-1, -0.2, -0.1), V(0.1, -1, 0)).curl('R', 0.3 + 0.5 * j)
+    P.reach('arm', 'L', V(0.05, y + 0.1, -0.47), V(-1, 0.1, -0.1)).aimHand('L', V(1, 0, 0.12), V(0.1, -1, 0)).curl('L', 0.4 + 0.4 * j)
+  },
+  stir2(P, t) { // head up, not awake yet: it is heavy, sinks and comes up again
+    const nod = sin(t * 1.7) * 0.5 + sin(t * 0.83 + 1) * 0.5, y = DESK
+    P.rot('hips', -0.24, 0, -0.02).rot('spine', -0.32, 0.04, -0.05).rot('chest', -0.26, 0.05, -0.04).rot('neck', 0.1 + 0.05 * nod, -0.05).rot('head', 0.2 + 0.09 * nod, -0.1 + 0.05 * sin(t * 0.7), -0.16)
+    for (const [S, s] of SIDES) P.reach('leg', S, V(s * 0.16, 0.082 - SIT, s > 0 ? -0.33 : -0.24), V(s * 0.25, 0.3, -1)).flatFoot(S, 0.25)
+    P.reach('arm', 'R', V(0.1, y + 0.108, -0.53), V(1, -0.2, 0.3)).aimHand('R', V(-1, 0.02, -0.25), V(0.1, -1, 0)).curl('R', 0.2)
+    P.reach('arm', 'L', V(-0.1, y + 0.07, -0.58), V(-1, -0.2, 0.3)).aimHand('L', V(1, 0.12, -0.2), V(0.1, -1, 0)).curl('L', 0.25)
+  },
+  listen(P, t, f) { // bolt upright, not a finger moves
+    P.rot('hips', 0.02).rot('spine', 0.04).rot('chest', 0.05).rot('neck', 0.02).rot('head', 0.1)
+    for (const [S, s] of SIDES) {
+      P.reach('leg', S, V(s * 0.15, 0.082 - SIT, s > 0 ? -0.36 : -0.26), V(s * 0.25, 0.3, -1)).flatFoot(S, 0.2)
+      P.reach('arm', S, V(s > 0 ? 0.31 : -0.2, DESK + 0.042, -0.5), V(s * 0.8, -0.6, 0.6)).aimHand(S, V(-s * 0.06, -0.06, -1), V(0, -1, 0)).curl(S, 0.06)
+    }
+  },
+  rap(P, t, f) { // half out of the chair, his weight on the left hand, the right at the glass
+    const n = floor(f.rap * 24 + 0.05), far = n < RAP.length ? RAP[n] : lerp(RAP.at(-1), NEAR, ss(0.2, 0.4, f.rap)), back = (far - NEAR) / 0.057, b = sin(t * 1.4) * 0.008
+    P.hip.set(-0.03, 0.13, -0.09); P.rot('hips', -0.5, 0.08, 0.03).rot('spine', -0.32 + b, 0.1, 0.04).rot('chest', -0.26, 0.14 - 0.06 * back, 0.03).rot('neck', 0.32, -0.14).rot('head', 0.33 - 0.03 * back, -0.12)
+    P.reach('leg', 'R', V(0.16, 0.082 - SIT, -0.3), V(0.25, 0.1, -1)).flatFoot('R', 0.2); P.reach('leg', 'L', V(-0.15, 0.082 - SIT, -0.12), V(-0.25, 0.1, -1)).flatFoot('L', 0.25)
+    P.reach('arm', 'L', V(-0.24, DESK + 0.055, -0.62), V(-1, 0.1, 0.5)).aimHand('L', V(-0.12, -0.1, -1), V(0, -1, 0)).curl('L', 0.05)
+    const dir = V(-0.1, 0.42 + 0.3 * back, -1), palm = V(-0.3, -1, -0.3), T = v8.set(0.11, 0.5, -0.85), pole = V(0.95, -0.85, 0.3); P.curl('R', [1.3, 1.26, 1.32, 1.42, 0.9], 1.35); P.q[B.f4R].copy(FIST[0]); P.q[B.g4R].copy(FIST[1])
+    P.reach('arm', 'R', T, pole).aimHand('R', dir, palm); knuckle(P, v9).sub(GLASS); v9.z -= far; P.reach('arm', 'R', T.sub(v9), pole).aimHand('R', dir, palm)
+  },
   act(P, t, f) { f.act(P, t) }, // a performance written elsewhere (walk.js)
   fly(P, t) { // the root's +y is the way he goes
     const a = sin(t * 1.3), b = sin(t * 1.9 + 1), c = sin(t * 3.1)
@@ -464,6 +498,18 @@ const POSES = {
   },
 }
 
+/** The front of the middle knuckle of the right hand, from the root. */
+const v8 = V(), v9 = V(), knuckle = (P, to) => { to.copy(P.at('g1R').p); to.z -= 0.0095; return to }
+/** Changing between the poses at the end. Hands and feet go where they are going in the air, not by the angles of the joints: a planted hand stays put while the body moves, and a moving one is lifted over what lies on the desk. */
+const HOLD = [], ends = (P, k) => { for (const [S] of SIDES) for (const l of ['arm', 'leg']) { const e = ((HOLD[k] ||= {})[l + S] ||= { mid: V(), end: V(), q: new THREE.Quaternion() }), [, b, c] = LIMB[l + S].map((i) => BONES[i][0]); e.mid.copy(P.at(b).p).sub(P.at(LIMB[l + S].map((i) => BONES[i][0])[0]).p); const o = P.at(c); e.end.copy(o.p); e.q.copy(o.q) } return HOLD[k] }
+const put = (P, l, S, end, pole, q) => { P.reach(l, S, end, pole); const h = LIMB[l + S][2]; P.q[h].identity(); const { q: up } = P.at(BONES[h][0]); P.q[h].copy(up.invert()).multiply(q) }
+/** Which part of the change each limb uses, [start, end, lift, how far the height runs ahead (minus: behind)]: right hand, left hand, body. */
+const WAY = { listen: [[0, 1, 0.05], [0, 0.85, 0.05], [0, 0.8]], rap: [[0.2, 1, 0.05, 0.6], [0, 0.5, 0.05], [0.12, 0.95]], out: [[0, 0.85, 0.05, -0.6], [0.35, 1, 0.09], [0.1, 1]], stir1: [[0, 1, 0.01], [0, 1, 0.01], [0, 1]], stir2: [[0.1, 0.9, 0.015], [0, 0.8, 0.015], [0, 1]] }
+const carry = (now, from, goal, u, way) => {
+  const A = ends(from, 0), G = ends(goal, 1), [hr, hl, body] = WAY[way], w = ss(body[0], body[1], u), over = way === 'listen' ? 0.09 * sin(PI * ss(0.35, 1, u)) : 0; now.mix(from, goal, w + over, ss(body[0], lerp(body[0], body[1], 0.8), u) + over)
+  for (const [S, s] of SIDES) for (const l of ['arm', 'leg']) { const [a, b, up, early = 0] = l === 'leg' ? [0, 1, 0.01] : s > 0 ? hr : hl, k = ss(a, b, u), m = A[l + S], n = G[l + S]; v6.lerpVectors(m.end, n.end, k); v6.y = lerp(m.end.y, n.end.y, ss(early < 0 ? lerp(a, b, -early) : a, early > 0 ? lerp(a, b, early) : b, u)) + up * sin(PI * k) * min(1, m.end.distanceTo(n.end) * 6); put(now, l, S, v6, v7.lerpVectors(m.mid, n.mid, k), q3.slerpQuaternions(m.q, n.q, k)) }
+}
+
 /* ------------------------------------------------------------------ the figure */
 
 /** `like`: another figure whose shapes to share, instead of making them all again. */
@@ -478,29 +524,39 @@ export function makeFigure(like) {
   const visor = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uBoil: inkU.uBoil }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: VISOR_FRAG })); head.add(visor)
   root.add(clothes, suit)
 
-  const now = new Pose(), from = new Pose(), goal = new Pose(), show = new Pose(), f = { bulk: 0, walk: 0, speed: 1.2, down: [true, true], age: 9, hold: 0, hands: V(), act: null }
-  let name = 'stand', grow = 0, drawn = -1, last = -1e9, clock = 0, since = 9, first = true, force = true, woke = false, knockAt = -9, wantYaw = 0, wantPitch = 0, yaw = 0, pitch = 0
+  const now = new Pose(), from = new Pose(), goal = new Pose(), show = new Pose(), f = { bulk: 0, walk: 0, speed: 1.2, down: [true, true], age: 9, hold: 0, hands: V(), act: null, since: 0, rap: 9 }, held = {}
+  let name = 'stand', grow = 0, drawn = -1, last = -1e9, clock = 0, since = 9, first = true, force = true, woke = false, knockAt = -9, rapAt = -9, was = 'stand', wantYaw = 0, wantPitch = 0, yaw = 0, pitch = 0
   const dress = () => { if (drawn === grow) return; drawn = uGrow.value = f.bulk = grow; clothes.visible = grow < 0.98; suit.visible = grow > 0.001; visor.visible = grow > 0.76; visor.rotation.x = 1.8 * ss(0.96, 0.76, grow) } // the visor slides down last
+  const shrug = (P, S, s, br) => { const up = clamp(v5.set(0, -1, 0).applyQuaternion(P.q[B['arm' + S]]).y + 0.75, 0, 1.6); return v5.set(-s * 0.012 * up, 0.035 * up + br * 0.003, 0) } // shoulders rise with the arms
   /** One drawing. */
   const draw = (t, dt) => {
-    dress(); f.age = t - knockAt; f.hold = ss(0.75, 0.4, f.age); since += dt; POSES[name](goal.clear(), t, f)
-    const long = woke ? 1.05 : api.ease, w = first ? 1 : ss(0, 1, since / long); w < 1 ? now.mix(from, goal, w, woke ? ss(0, 0.7, since / long) : w) : now.copy(goal); first = false
-    const e = 1 - exp(-9 * dt); yaw = lerp(yaw, wantYaw, e); pitch = lerp(pitch, wantPitch, e); show.copy(now)
+    dress(); f.age = t - knockAt; f.hold = ss(0.75, 0.4, f.age); since += dt; f.since = since; f.rap = t - rapAt; POSES[name](goal.clear(), t, f)
+    const wake = WAKE[name], old = WAKE[was], long = wake ? wake * api.ease / 0.8 : woke ? 1.05 : api.ease, w = first ? 1 : ss(0, 1, since / long); if (w < 1 && (wake || old)) carry(now, from, goal, since / long, wake ? name : 'out'); else w < 1 ? now.mix(from, goal, w, woke ? ss(0, 0.7, since / long) : w) : now.copy(goal); first = false
+    const e = 1 - exp(-9 * dt); yaw = lerp(yaw, wantYaw, e); pitch = lerp(pitch, wantPitch, e); show.copy(now); const plant = lerp(old ? 1 : 0, wake ? 1 : 0, w); if (plant > 0) held.at = ends(now, 2)
     const turn = (b, y, p) => show.q[B[b]].multiply(q1.setFromEuler(E.set(p, y, 0, 'YXZ'))), br = sin(t * 1.55)
     turn('chest', yaw * 0.08, br * 0.012); turn('neck', yaw * 0.25, pitch * 0.3 - br * 0.008); turn('head', yaw * 0.67, pitch * 0.7)
+    if (plant > 0) for (const [S, s] of SIDES) { // a hand on the desk or the glass stays there while he breathes, looks round and lifts his shoulder
+      const h = held.at['arm' + S]; for (let n = 0; n < 5; n++) { v6.copy(shrug(show, S, s, 0)).applyQuaternion(show.at('chest').q); if (!n) { v8.copy(show.at('hand' + S).p).add(v6).lerp(h.end, plant); v9.copy(h.mid) } q3.copy(h.q); put(show, 'arm', S, v7.copy(v8).sub(v6), v9, q3) }
+    }
     bones.forEach((o, i) => o.quaternion.copy(show.q[i])); bones[0].position.copy(show.hip)
-    for (const [S, s] of SIDES) { const i = B['arm' + S], d = V(0, -1, 0).applyQuaternion(show.q[i]), up = clamp(d.y + 0.75, 0, 1.6); bones[i].position.copy(OFF[i]).add(V(-s * 0.012 * up, 0.035 * up + br * 0.003, 0)) } // shoulders rise with the arms
+    for (const [S, s] of SIDES) { const i = B['arm' + S]; bones[i].position.copy(OFF[i]).add(shrug(show, S, s, br)) }
   }
   const soles = [{ p: V(), down: true }, { p: V(), down: true }], api = {
     root, head, visor, skeleton, skins: [clothes, suit],
     /** Seconds a change of pose takes. */
     ease: 0.8,
     /** How high to put `root` above the floor. */
-    heights: { stand: STAND, walk: STAND, sit: SIT, lean: SIT, kneel: STAND, sleep: SIT },
+    heights: { stand: STAND, walk: STAND, sit: SIT, lean: SIT, kneel: STAND, sleep: SIT, stir1: SIT, stir2: SIT, listen: SIT, rap: SIT },
     /** Moves the typing hands from their place on the bare desk, for a laptop: about (0.1, 0.022, -0.1) at most. */
     hands: f.hands,
     /** Seconds from knock() to the drawing where the knuckle touches the desk. */
     knockHit: 1 / 24,
+    /** Seconds from rap() to the drawing where his knuckles meet the monitor's glass. */
+    rapHit: RAP_HIT,
+    /** Seconds each of the poses at the end takes to arrive, at the usual `ease` of 0.8. */
+    wake: WAKE,
+    /** Where those knuckles touch, in the world. It does not move with him: ask for it any time. */
+    rapPoint(to = V()) { root.updateWorldMatrix(true, false); return to.copy(GLASS).applyMatrix4(root.matrixWorld) },
     get suit() { return grow }, set suit(v) { grow = clamp(v); if (grow === 0 || grow === 1) dress() },
     /** Radians: 2 pi is one stride of strideLength(walkSpeed) metres, two steps, starting as the right heel lands. */
     get walkPhase() { return f.walk }, set walkPhase(v) { f.walk = v },
@@ -514,14 +570,17 @@ export function makeFigure(like) {
       }); return soles
     },
     get poseName() { return name },
-    pose(p) { if (!POSES[p]) throw new Error('figure: no pose called ' + p); if (p !== name) { from.copy(now); woke = name === 'sleep'; name = p; since = 0 } return api },
+    pose(p) { if (!POSES[p]) throw new Error('figure: no pose called ' + p); if (p !== name) { from.copy(now); woke = name === 'sleep'; was = name; name = p; since = 0 } return api },
     /** Hands the body to fn(pose, seconds), drawn on every frame because feet that touch a floor must not judder. */
     act(fn) { f.act = fn; return api.pose('act') },
     look(y = 0, p = 0) { wantYaw = clamp(y, -1.2, 1.2); wantPitch = clamp(p, -0.8, 0.8) },
     knock() { knockAt = clock; force = true },
+    /** One knock on the glass. Call it once he has arrived in 'rap'; as close together as 0.18 s. */
+    rap() { api.pose('rap'); rapAt = clock; force = true },
     update(t, dt = 1 / 60) {
-      clock = t; const step = t - knockAt < 0.2 ? 1 / 24 : 1 / 12, gap = t - last // fast action is drawn on ones
+      clock = t; const step = t - knockAt < 0.2 || t - rapAt < 0.42 || (WAKE[name] && since < (name === 'stir1' ? 0.8 : WAKE[name])) ? 1 / 24 : 1 / 12, gap = t - last // fast action is drawn on ones
       if (name === 'act' || name === 'walk') { last = t; force = false; draw(t, gap > 0 && gap < 1 ? gap : dt); return }
+      if (force && rapAt > last && rapAt <= t && t - rapAt < 1 / 24) { const d = rapAt - last; last = rapAt; force = false; draw(rapAt, d < 1 ? d : dt); return } // counted from the call, so the hit is on time
       if (!force && gap >= 0 && gap < step - 1e-4) return
       const d = gap > 0 && gap < 1 ? gap : dt; last = force || gap > 1 || gap < 0 ? t : last + floor(gap / step + 1e-3) * step; force = false; draw(last, d)
     },
@@ -533,14 +592,14 @@ export function makeFigure(like) {
 /* ------------------------------------------------------------------ try it: --set=pose=float,suit=1,view=ref */
 
 export function demo({ scene, camera, params }) {
-  const pose = params.pose || 'float', s = params.suit ?? '1', view = params.view || { float: 'ref', fly: 'chase', sit: 'desk', lean: 'desk', sleep: 'desk' }[pose] || 'back', fig = makeFigure(), { root } = fig; scene.add(starPoints(1500, 900))
+  const pose = params.pose || 'float', s = params.suit ?? '1', view = params.view || { float: 'ref', fly: 'chase', sit: 'desk', lean: 'desk', sleep: 'desk', stir1: 'desk', stir2: 'desk', listen: 'desk', rap: 'desk' }[pose] || 'back', fig = makeFigure(), { root } = fig; scene.add(starPoints(1500, 900))
   fig.suit = s === 'grow' ? 0 : +s; fig.pose(pose); if (params.shadow) fig.setShadow(true); if (params.laptop) fig.hands.set(0.1, 0.022, -0.1); if (params.yaw || params.pitch) fig.look(+(params.yaw || 0), +(params.pitch || 0)); scene.add(root)
   const key = new THREE.DirectionalLight(0xffffff, 2.7), amb = new THREE.AmbientLight(0xffffff, 0.22); scene.add(key, amb); let at = V(0, -0.02, 0), eye = { front: [0.5, 0.1, -3], back: [0.6, 0.35, 3], side: [3, 0.15, 0.2], close: [-0.75, 0.75, 1.25], far: [1.2, 4.2, 7.5], ref: [0.25, -0.95, -2.95], chase: [0.5, 1.5, 3.4], desk: [0.45, 0.62, 1.45], hand: [0.7, 0.5, -0.9], face: [0.25, 0.65, -1.2] }[view]
   if (pose === 'fly' && !params.upright) { root.rotation.x = -PI / 2; if (view === 'back') eye = [0.4, 0.5, 3.2] }
   if (view === 'ref') { root.rotation.set(-0.1, 0.3, -0.8); at = V(-0.12, 0.02, 0) }
   if (view === 'close' || view === 'face') at = V(0, 0.42, 0.05)
   if (view === 'hand') at = V(0.1, 0.12, -0.35)
-  if (pose === 'sit' || pose === 'lean' || pose === 'sleep') {
+  if (['sit', 'lean', 'sleep', ...Object.keys(WAKE)].includes(pose)) {
     root.position.y = SIT; const g = inkMaterial({ tone: 0.55, dir: [1, 0.1, 0.1] }), b = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), g); m.position.set(x, y, z); m.castShadow = m.receiveShadow = !!params.shadow; scene.add(m) }
     b(1.6, 0.04, 0.7, 0, 0.72, -0.65); b(0.44, 0.04, 0.42, 0, 0.48, 0); for (const x of [-0.19, 0.19]) for (const z of [-0.18, 0.18]) b(0.03, 0.46, 0.03, x, 0.23, z); b(6, 0.02, 6, 0, -0.01, 0); b(0.5, 0.02, 0.16, 0, 0.75, -0.5)
     const mon = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.02), inkMaterial({ tone: 1, glow: 0.7 })); mon.position.set(0, 1.08, -0.85); if (view !== 'front') scene.add(mon); const l = new THREE.PointLight(0xffffff, 1.4); l.position.set(0, 1.05, -0.7); scene.add(l); key.intensity = params.key ? +params.key : 2.2; amb.intensity = 0.14
@@ -550,5 +609,5 @@ export function demo({ scene, camera, params }) {
   const right = V(1, 0, 0).applyQuaternion(camera.quaternion), to = V(0, 0, 1).applyQuaternion(camera.quaternion); key.position.copy(right).multiplyScalar(-2.2).addScaledVector(to, 2.8).addScaledVector(V(0, 1, 0).applyQuaternion(camera.quaternion), 2.6); key.target.position.set(0, 0, 0); scene.add(key.target)
   if (params.shadow) { key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -1.6; key.shadow.camera.right = key.shadow.camera.top = 1.6; key.shadow.bias = -0.002 }
   if (params.lamp) { const l = visitorLight({ size: 0.5, power: 1.2 }); l.position.set(-0.7, 0.5, 0.7); scene.add(l) }
-  let knocked = 0; return (t, dt) => { if (params.wake && t > +params.wake) fig.pose('sit'); if (s === 'grow') fig.suit = ss(0, 1, t - 1); fig.walkSpeed = +(params.speed || 1.2); fig.walkPhase = t * fig.walkSpeed / strideLength(fig.walkSpeed) * TAU; if (params.knock && t > +params.knock && !knocked) { knocked = 1; fig.knock() } fig.update(t, dt) }
+  let knocked = 0; return (t, dt) => { if (params.wake && t > +params.wake) fig.pose('sit'); if (s === 'grow') fig.suit = ss(0, 1, t - 1); fig.walkSpeed = +(params.speed || 1.2); fig.walkPhase = t * fig.walkSpeed / strideLength(fig.walkSpeed) * TAU; if (params.knock && t > +params.knock && !knocked) { knocked = 1; fig[pose === 'rap' ? 'rap' : 'knock']() } fig.update(t, dt) }
 }

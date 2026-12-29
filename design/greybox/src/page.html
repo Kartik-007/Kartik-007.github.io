@@ -24,7 +24,7 @@ a { color: inherit }
 .low { display: flex; flex-direction: column; gap: 22px }
 #story { text-align: center; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 10px }
 #date { font-family: var(--slate); font-size: clamp(20px, 2.4vw, 34px); font-variant-numeric: tabular-nums; margin: 0; text-shadow: 0 0 14px #000, 0 0 4px #000 }
-#job { position: absolute; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(104px + env(safe-area-inset-bottom, 0px)); transition: opacity .6s; text-shadow: 0 0 18px #000, 0 0 5px #000 } #job p { margin: 0 0 8px; font-family: var(--slate); font-size: clamp(12px, 1.15vw, 17px) } #job p span { color: var(--chalk); margin-left: 1.1em; font-variant-numeric: tabular-nums } #job h2 { margin: 0; font-size: clamp(27px, 3.4vw, 58px); font-weight: 800; line-height: 1.02; letter-spacing: -.02em }
+#job { position: absolute; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(104px + env(safe-area-inset-bottom, 0px)); transition: opacity .6s; text-shadow: 0 0 18px #000, 0 0 5px #000 } #job p { margin: 0 0 8px; font-family: var(--slate); font-size: clamp(12px, 1.15vw, 17px) } #job p span { color: var(--chalk); margin-left: 1.1em; font-variant-numeric: tabular-nums } #job h2 { margin: 0; font-size: clamp(27px, 3.4vw, 58px); font-weight: 800; line-height: 1.02; letter-spacing: -.02em; max-width: 14.5em; text-wrap: balance }
 #line { margin: 0; font-size: clamp(20px, 2.1vw, 30px); font-weight: 500; line-height: 1.3; max-width: 30ch; text-wrap: balance; transition: opacity .7s; text-shadow: 0 0 18px #000, 0 0 5px #000, 0 1px 2px #000 }
 #line span { display: block }
 #hint { margin: 0; font-size: 15px; color: var(--you); transition: opacity .5s; text-shadow: 0 0 10px #000, 0 0 3px #000 }
@@ -50,10 +50,6 @@ button.label:hover { color: var(--you) } .label small { display: block; font-wei
 :is(#project, #book) h2 { margin: 0; font-size: 26px; font-weight: 700; font-stretch: 112%; line-height: 1.1 } :is(#project, #book) p {  margin: 0; font-size: 15.5px; line-height: 1.45 }
 #b-why:empty { display: none } #b-by, #p-kind { color: var(--ash) } #p-live { font-family: var(--slate); font-size: 13px !important; color: var(--you); min-height: 1.4em }
 .acts { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 4px; font-size: 15.5px } .acts > * { border-bottom: 1px solid currentColor; text-decoration: none; padding-bottom: 1px }
-#say { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); width: min(760px, calc(100vw - 44px)); display: flex; gap: 16px; align-items: baseline; border-bottom: 1px solid var(--ash) }
-#say label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-#message { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: clamp(22px, 3vw, 40px); font-weight: 500; padding: 8px 0; text-shadow: 0 0 14px #000, 0 0 4px #000 } #message::placeholder { color: var(--ash) }
-#say button { font-size: 17px; color: var(--you) }
 #notes { position: absolute; right: max(22px, env(safe-area-inset-right, 0px)); top: 58px; width: min(320px, calc(100vw - 44px)); background: var(--void); padding: 18px 20px; font-size: 14.5px; line-height: 1.45 }
 #notes h2 { margin: 0 0 8px; font-size: 17px } #notes dl { margin: 0; display: grid; gap: 8px } #notes dt { color: var(--ash); font-size: 12.5px } #notes dd { margin: 0 }
 .sheet { position: fixed; inset: 0; overflow-y: auto; z-index: 5 }
@@ -65,17 +61,24 @@ button.label:hover { color: var(--you) } .label small { display: block; font-wei
 #facts li { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 4px 28px; padding: 13px 0; border-top: 1px solid var(--ink); font-size: 16.5px; line-height: 1.45 } #facts li b { font-weight: 650 } #facts li small { font-family: var(--slate); font-size: 12.5px; line-height: 1.7 }
 #facts .links { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 18px } #facts .fine { font-size: 13.5px }
 @media (max-width: 620px) { #facts li { grid-template-columns: minmax(0, 1fr) } }
-#end { background: var(--void); display: grid; place-items: center }
-#end .card { text-align: center; padding: 40px 22px; display: grid; gap: 34px; justify-items: center }
-#end h1 { margin: 0; font-size: clamp(34px, 8.4vw, 132px); font-stretch: 125%; font-weight: 800; line-height: 1; letter-spacing: .02em; text-transform: uppercase } #end .role { margin: -18px 0 0; color: var(--ash); font-size: 18px }
-#end .thought { margin: 0; font-size: clamp(20px, 2.2vw, 30px); line-height: 1.4; max-width: 30ch; text-wrap: balance } #end .moral { margin: -14px 0 0; font-size: clamp(26px, 3.4vw, 46px); font-weight: 700; font-stretch: 112% } #end .acts { justify-content: center; font-size: 17px } #end .acts .first { color: var(--you) } #sent { margin: 0; color: var(--ash); font-size: 14px; max-width: 48ch }
+#rim { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid var(--chalk); box-sizing: border-box; pointer-events: none }
+/* The end. The page goes black with his last knock; then only the words; then the card, where the knock is answered. */
+#end { background: #000; display: grid; place-items: center; cursor: default }
+#end > * { grid-area: 1 / 1 }
+#word { margin: 0; padding: 22px; font-size: clamp(25px, 3vw, 46px); font-weight: 500; line-height: 1.25; letter-spacing: -.01em; text-align: center; text-wrap: balance; transition: opacity .35s }
+#end .card { box-sizing: border-box; width: 100%; text-align: center; padding: 40px 22px; display: grid; gap: 30px; justify-items: center }
+#end h1 { margin: 0; font-size: clamp(34px, 8.4vw, 132px); font-stretch: 125%; font-weight: 800; line-height: 1; letter-spacing: .02em; text-transform: uppercase } #end .role { margin: -14px 0 0; color: var(--ash); font-size: clamp(16px, 1.4vw, 20px) }
+#knock-back { margin-top: 26px; padding: 19px 44px 20px; font-size: clamp(22px, 1.9vw, 30px); font-weight: 650; line-height: 1.15; text-decoration: none; color: var(--you); border: 2px solid currentColor; border-radius: 6px; box-shadow: 0 0 44px #ffb06626; transition: background .18s, color .18s, box-shadow .3s }
+#knock-back:hover, #knock-back:focus-visible { background: var(--you); color: var(--ink); border-color: var(--you); box-shadow: 0 0 90px #ffb06666 } #knock-back:focus-visible { outline: 2px solid var(--chalk); outline-offset: 5px } #knock-back:active { transform: translateY(1px) }
+#end .acts { justify-content: center; gap: 6px 10px; margin-top: 10px; font-size: 15.5px; color: var(--ash) } #end .acts > * { border: 0; padding: 10px 12px; text-underline-offset: 4px } #end .acts > *:hover { color: var(--chalk); text-decoration: underline }
 .day .top p, .day .top b, .day .top button, .day #chapters button, .day #hint { color: var(--ink); text-shadow: none } .day #facts-btn, .day #chapters button { border-color: var(--ink) } .day #chapters button { opacity: .6 } .day #chapters button[aria-current="true"] { opacity: 1; color: var(--ink); border-color: var(--ink) }
-.rise > * { animation: rise 1.6s both } .rise > :nth-child(2) { animation-delay: .7s } .rise > :nth-child(3) { animation-delay: 2.2s } .rise > :nth-child(4) { animation-delay: 4.4s } .rise > :nth-child(5) { animation-delay: 5.2s }
+.rise > * { animation: rise 1.4s both } .rise > :nth-child(2) { animation-delay: .35s } .rise > :nth-child(3) { animation-delay: 1s } .rise > :nth-child(4) { animation-delay: 1.9s }
 @keyframes rise { from { opacity: 0 } }
 @media (max-width: 720px) { .top p span { display: none } .top nav { gap: 14px } #chapters button { font-size: 0; padding-top: 16px } #chapters { gap: 5px } #project, #book { bottom: 62px; padding: 16px 18px } #project h2 { font-size: 22px } #story { padding-bottom: 6px } #hud:has(:is(#project, #book):not([hidden])) #story { visibility: hidden } }
-@media (prefers-reduced-motion: reduce) { .rise > * { animation: none } #line, #hint { transition: none } }
+@media (prefers-reduced-motion: reduce) { .rise > * { animation: none } #line, #hint, #word { transition: none } }
 </style>
 <canvas id="film" tabindex="-1" aria-label="An interactive film. Use Skip the film for a plain page with the same information."></canvas>
+<div id="rim" hidden></div>
 <div id="labels"></div>
 <div id="cursor" hidden aria-hidden="true"><canvas id="spark"></canvas><span id="c-name"></span></div>
 <div id="hud">
@@ -84,14 +87,15 @@ button.label:hover { color: var(--you) } .label small { display: block; font-wei
   <aside id="notes" hidden><h2 id="n-title"></h2><dl><dt>What you can do</dt><dd id="n-play"></dd><dt>What it becomes later</dt><dd id="n-later"></dd><dt>Judge this</dt><dd id="n-judge"></dd></dl></aside>
   <aside id="project" hidden><h2 id="p-name"></h2><p id="p-kind"></p><p id="p-text"></p><p id="p-live"></p><div class="acts"><a id="p-link" target="_blank" rel="noopener"></a><button id="p-back" type="button">Fly on</button></div></aside>
   <aside id="book" hidden><h2 id="b-title"></h2><p id="b-by"></p><p id="b-why"></p><div class="acts"><button id="b-back" type="button">Back to the room</button></div></aside>
-  <form id="say" hidden autocomplete="off"><label for="message">Your message to Kartik</label><input id="message" maxlength="140" placeholder="Hello?"><button type="submit">Send</button></form>
   <div id="job" class="off" aria-live="polite"><p><b id="j-who"></b><span id="j-when"></span></p><h2 id="j-head"></h2></div>
   <div class="low"><div id="story" aria-live="polite"><p id="date" hidden></p><p id="line"><span>Put your headphones on.</span><span>Then knock three times.</span></p><p id="hint">Click or tap to knock</p></div><nav id="dock" aria-label="Projects" hidden></nav><nav id="chapters" aria-label="Scenes"></nav></div>
 </div>
-<section id="end" class="sheet" hidden aria-label="End"><div class="card"><h1>Kartik Mehra</h1><p class="role">AI engineer, New York</p><p class="thought">You almost never find out where a knock lands. This time you did.</p><p class="moral">Send it anyway.</p>
-  <div class="acts"><a class="first" href="https://www.linkedin.com/in/kartik-mehra-464108224/" target="_blank" rel="noopener">Talk to Kartik</a><button id="pass" type="button">Copy the link for someone</button><button id="e-facts" type="button">Everything about Kartik</button><button id="again" type="button">Knock again</button></div><p id="sent"></p></div></section>
+<section id="end" class="sheet" hidden aria-label="End"><p id="word" class="off" role="status"></p>
+  <div class="card" hidden><h1>Kartik Mehra</h1><p class="role">AI engineer, New York</p>
+  <a id="knock-back" href="https://www.linkedin.com/in/kartik-mehra-464108224/" target="_blank" rel="noopener">Knock back</a>
+  <div class="acts"><button id="pass" type="button">Copy the link for someone</button><button id="e-facts" type="button">Everything about Kartik</button><button id="again" type="button">Watch it again</button></div></div></section>
 <section id="facts" class="sheet" hidden aria-label="About Kartik"><div class="page"><div class="bar"><button id="f-close" type="button">Back to the film</button></div>
-  <div><h1>Kartik Mehra</h1><p class="intro">AI engineer in New York. I build agents at Deloitte, and in my own time I build small tools and send them out.</p></div>
+  <div><h1>Kartik Mehra</h1><p class="intro">AI engineer in New York. I build agents at Deloitte, and in my own time I build small tools.</p></div>
   <div><h2>Work</h2><ul><li><small>2025 to now</small><div><b>Deloitte</b>, AI engineer. Agents built with LangGraph, using 30+ tools.</div></li><li><small>2023 to 2025</small><div><b>Agility Technologies</b>, Salesforce developer and administrator.</div></li><li><small>Summer 2022</small><div><b>BizAnalytica</b>, software development engineer.</div></li><li><small>2019 to 2023</small><div><b>University of Illinois Urbana-Champaign</b>, computer science with honors.</div></li></ul></div>
   <div><h2>Projects</h2><ul id="f-projects"></ul></div>
   <div><h2>Find me</h2><p class="links"><a href="https://www.linkedin.com/in/kartik-mehra-464108224/" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/Kartik-007" target="_blank" rel="noopener">GitHub</a></p><p class="fine">City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, under the ODbL.</p></div>

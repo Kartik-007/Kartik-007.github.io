@@ -2,8 +2,11 @@
 import * as THREE from 'three'
 import { InkView, Pace, Warmer, tickInk, inkU, visitorLight } from './ink.js'
 import { Score } from './audio.js'
-import { Ocean, Doors, makeGate, R0, STEP, DEPTH, Z_END, walkTo, rate } from './ocean.js'
+import { Ocean, Doors, makeGate, R0, STEP, DEPTH, Z_END, walkTo, rate, sunAt } from './ocean.js'
 import { makeCampus, CAMPUS, snowAt } from './uiuc.js'
+import { makeBiz } from './biz.js'
+import { makeAgility } from './agility.js'
+import { makeDeloitte } from './deloitte.js'
 import { makeFigure, strideLength } from './figure.js'
 import { makeRoom } from './room.js'
 import { makeCity, makeSnow } from './city.js'
@@ -11,6 +14,8 @@ import { makeHole, makeCanyon } from './space.js'
 import { makeEarth, makeYears } from './planets.js'
 import { makeWorlds } from './worlds.js'
 import { makeShip } from './ship.js'
+import { makeEdge } from './edge.js'
+import { makeHome } from './home.js'
 import { makeCursor } from './cursor.js'
 import { makeSigns } from './guide.js'
 import { clamp, lerp, ss, damp, TAU } from './util.js'
@@ -25,7 +30,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('film'), antialias: false, 
 const view = new InkView(renderer), doors = new Doors(renderer), camera = new THREE.PerspectiveCamera(42, 1, 0.1, 9000), score = new Score()
 const A = new THREE.Scene(), B = new THREE.Scene(); let scene = A, before = null; const pace = new Pace(renderer, view); doors.main = view
 const fig = makeFigure(), room = makeRoom({ reads: READS }), snow = makeSnow(), ocean = new Ocean(), hole = makeHole(renderer), canyon = makeCanyon({ length: 900, radius: 34, seed: 1 }), ship = makeShip(), yearsWorld = makeYears(), earth = makeEarth()
-let city = null, worlds = null, campus = null; const plainVisor = fig.visor.material
+let city = null, worlds = null, campus = null, jobs = []; const plainVisor = fig.visor.material
 const HOME = V(1745, 60, 690); room.group.position.copy(HOME); room.group.rotation.y = Math.PI / 2; room.group.updateMatrixWorld(true)
 const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quaternion.clone()
 const youRoom = visitorLight({ size: 0.42, power: 1, cast: true }), youA = visitorLight({ size: 2.4, power: 30 }), youB = visitorLight({ size: 2.4, power: 30 })
@@ -49,7 +54,7 @@ addEventListener('resize', fit); fit()
 // ---------------------------------------------------------------- what the visitor does
 const I = { x: 0, y: 0, hold: false, push: 0, back: 0, wheel: 0, moved: 0, keys: {}, sx: 0, sy: 0, park: false, held: 0, touch: false }
 const aim = (e) => { I.x = (e.clientX / innerWidth) * 2 - 1; I.y = 1 - (e.clientY / innerHeight) * 2; I.moved = 0.25 }
-const film = $('film'), typing = () => document.activeElement === $('message')
+const film = $('film')
 // One rule: hold and you're the light, let go and you can choose. While you hold, the buttons fade and can't be hit.
 // When you let go and move onto the controls, the light parks, he steadies, and you get an ordinary arrow.
 const cursor = $('cursor'), spark = makeCursor($('spark')), body = document.body
@@ -63,7 +68,7 @@ film.addEventListener('pointerdown', (e) => { aim(e); I.hold = true; I.touch = e
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { I.hold = false; C[now].drop?.(); const over = document.elementFromPoint(e.clientX, e.clientY); I.park = !!over && over !== film; body.classList.toggle('choosing', I.park) }); addEventListener('blur', () => { I.hold = false; C[now].drop?.(); I.keys = {} }); addEventListener('contextmenu', (e) => e.target === film && e.preventDefault())
 addEventListener('wheel', (e) => { if (e.target === film) I.wheel = clamp(I.wheel + clamp(e.deltaY, -120, 120) / 260, -1.4, 1.4) }, { passive: true })
 addEventListener('keydown', (e) => {
-  if (typing() || !$('facts').hidden || !$('end').hidden || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape') $('message').blur(); return }
+  if (!$('facts').hidden || !$('end').hidden || e.metaKey || e.ctrlKey || e.altKey) return
   const onButton = document.activeElement?.matches?.('button, a'); if (onButton && (e.key === ' ' || e.key === 'Enter')) return
   if (e.key === 'Escape') { if (now === 'inside') leaveWorld(); else if (now === 'room') C.room.closeShelf() }
   if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault(); if (e.repeat) return
@@ -97,7 +102,7 @@ for (const c of CHAPTERS) { const b = document.createElement('button'); b.type =
 const PLACES = [{ id: 'ship', name: 'The ship', kind: 'What he built' }, { id: 'canyon', name: 'The black hole', kind: 'The way home' }, { id: 'water', name: 'The years', kind: 'His career', mesh: yearsWorld.mesh }, { id: 'city', name: 'Earth', kind: 'Back to New York', mesh: earth.mesh }]
 for (const g of [...ship.gates, ...PLACES]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = g.id; b.textContent = PROJECTS[g.id]?.name || g.name; b.classList.toggle('place', !g.group); b.onclick = () => { b.blur(); pick(g) }; $('dock').append(b) }
 const pick = (g) => { if (now === 'ship' && !ch.trip) ch.to = g }
-const PART = { room: 'room', city: 'city', climb: 'city', water: 'water', ship: 'ship', canyon: 'canyon', home: 'home' }
+const PART = { room: 'room', city: 'city', climb: 'city', water: 'water', ship: 'ship', canyon: 'canyon', home: 'home', letgo: 'canyon' }
 function mark(id) {
   const part = PART[id]; if (part) for (const b of $('chapters').children) { b.setAttribute('aria-current', b.dataset.id === part); b.classList.toggle('seen', seen.has(b.dataset.id)) }
   const n = NOTES[id]; if (n) { $('n-title').textContent = { climb: 'Leaving Earth', inside: 'Inside a project' }[id] || CHAPTERS.find((c) => c.id === id).name; $('n-play').textContent = n.play; $('n-later').textContent = n.later; $('n-judge').textContent = n.judge }
@@ -116,13 +121,13 @@ let T = 0, clockT = 0, now = 'room', ch = {}
 const seen = new Set()
 /** Which parts of the second scene are on stage: 'sea' or 'space'. */
 function stageB(which) { const sp = which === 'space'; put(B); ocean.group.visible = !sp; dust.points.visible = ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = canyon.group.visible = canyon.lights.visible = sp; before = sp ? drawHole : null; renderer.shadowMap.autoUpdate = false }
-function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = id; ch = { t: 0 }; fig.visor.material = ['canyon', 'fall'].includes(id) ? hole.visorMaterial : plainVisor; mark(id); hideLabels(); C[id].enter(data) }
+function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = id; ch = { t: 0 }; fig.visor.material = ['canyon', 'letgo'].includes(id) ? hole.visorMaterial : plainVisor; mark(id); hideLabels(); C[id].enter(data) }
 let jumping = false
 async function jump(id) {
   if (jumping) return; jumping = true; closeSheets(); veilTo(1, 9); await sleep(420); while (!ready) await sleep(60)
-  $('project').hidden = $('say').hidden = $('date').hidden = true; score.reset(); say(''); hint(''); go(id, { jumped: true }); veilTo(0, 1.6, null); jumping = false
+  $('project').hidden = $('date').hidden = true; lens(); score.reset(); say(''); hint(''); go(id, { jumped: true }); veilTo(0, 1.6, null); jumping = false
 }
-const put = (s) => { scene = s; if (fig.root.parent !== s) s.add(fig.root) }
+const put = (s) => { scene = s; if (s === A) before = null; if (fig.root.parent !== s) s.add(fig.root) }
 function outdoors(on) { room.group.visible = true; room.shell.visible = on; keyA.intensity = on ? 1.9 : 0; fillA.intensity = on ? 0.22 : 0 }
 
 // What the visitor did in the first scene. Played back in the last one.
@@ -148,6 +153,7 @@ const PACE = 5.5, FASTEST = 7.5 // months a second: holding, and the most his le
 const seat = (p, yaw) => { fig.root.position.copy(W(p.x, p.y, p.z)); fig.root.quaternion.copy(WQ).multiply(Q.setFromEuler(E.set(0, yaw, 0))); fig.root.scale.setScalar(1) }
 const gatesA = [], rooms = new Set(), SKY = 470; let backTo = null // SKY: how high over New York the city ends and the climb begins
 const goUp = () => { if (now === 'city') ch.lift = true }
+const HAND = fig.skeleton.bones.findIndex((b) => b.name === 'handR'), SHOULDER = -1.15, tmpM = new THREE.Matrix4() // SHOULDER: which way, and how far, he looks round behind him
 const CHAIR_Z = room.chair.position.z, ITEMS = { ball: 'Ball', books: 'Books', lamp: 'Lamp', screen: 'Screen', plant: 'Plant' }, LAMP_SPOT = V(-1.93, 0.87, -1.36), floorAt = new THREE.Plane(UP.clone(), -(HOME.y + 0.24))
 /** Which thing in the room is being pointed at, if it is one that answers. */
 function itemOf(hit) { const n = hit?.object.userData.name; if (!n) return null; if (n === 'case' || n === 'book') return 'books'; if (n === 'laptop') return 'screen'; if (n === 'desk' && spot.distanceTo(LAMP_SPOT) < 0.3 && room.group.worldToLocal(tmp.copy(hit.point)).distanceTo(LAMP_SPOT) < 0.16) return 'lamp'; return ITEMS[n] ? n : null }
@@ -156,27 +162,75 @@ function showBook(i) { const b = READS[i]; $('b-title').textContent = b ? b.titl
 const C = {
   room: {
     enter({ jumped }) {
-      put(A); before = null; depth(0.08, 7000); outdoors(false); renderer.shadowMap.autoUpdate = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0); room.screen.set(0); room.screen.write?.(undefined, {}); snow.points.visible = true; snow.fall = -1.4; snow.box = 80; snow.hide = new THREE.Box3().setFromPoints([W(-2.5, 0, -2.1), W(2.7, 2.8, 3.5)]); youA.visible = false; youRoom.visible = true; if (city) city.group.visible = true; for (const g of gatesA) g.group.visible = false
-      fig.suit = 0; fig.pose('sleep'); fig.look(0, 0); Object.assign(ch, { stage: 'dark', knocks: 0, flash: 0, base: 0, p: 0, last: 0, answer: null }); rec = { path: [], knocks: [] }; fresh = false; cam.p.copy(W(0.15, 1.42, 1.75)); cam.l.copy(W(-0.35, 1.08, -1.7)); cam.up.copy(UP); cam.fov = 42; shoot(0, Infinity); score.mix('dark'); score.energy = 0; score.clock = true
-      Object.assign(ch, { tau: 0, rate: 0, lookX: 0, lookY: 0, turnX: 0, turnY: 0, shelf: 0, book: -1, over: -1, lampOn: 1, lampK: 1, asks: 0 }); room.chair.position.z = CHAIR_Z; room.chair.rotation.y = 0; room.calmDown()
+      put(A); before = null; depth(0.08, 7000); outdoors(false); renderer.shadowMap.autoUpdate = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0); room.screen.set(0); room.screen.calm(); room.screen.write(undefined, {}); snow.points.visible = true; snow.fall = -1.4; snow.box = 80; snow.hide = new THREE.Box3().setFromPoints([W(-2.5, 0, -2.1), W(2.7, 2.8, 3.5)]); youA.visible = false; youRoom.visible = true; if (city) city.group.visible = true; for (const g of gatesA) g.group.visible = false
+      fig.suit = 0; fig.pose('sleep'); fig.look(0, 0); Object.assign(ch, { stage: 'dark', knocks: 0, flash: 0, base: 0, q: 0, last: 0, open: true, shot: 1, close: 0, out: 0, jx: 0, jy: 0, vx: 0, vy: 0 }); rec = { path: [], knocks: [] }; fresh = false; cam.up.copy(UP); this.frame(I.sx, I.sy); shoot(0, Infinity); score.mix('dark'); score.energy = 0; score.clock = true
+      Object.assign(ch, { tau: 0, rate: 0, lookX: 0, lookY: 0, turnX: 0, turnY: 0, shelf: 0, book: -1, over: -1, lampOn: 1, lampK: 1, asks: 0 }); room.chair.position.z = CHAIR_Z; room.chair.rotation.y = 0; room.calmDown(); this.behind(1); youRoom.position.copy(spot); youRoom.glow.visible = false
       inkU.uScratch.value = 0; if (jumped) say(LINES.dark, 0); hint(HINTS.knock)
     },
+    /** Until he answers, the visitor is behind the glass of his screen: wherever they point, the light goes to that side of it. f: 1 at once. */
+    behind(f) {
+      const G = room.screen.at; camera.updateMatrixWorld(); ray.setFromCamera(tmp2.set(I.x, I.y, 0), camera); const o = room.group.worldToLocal(tmp.copy(ray.ray.origin)), d = tmp2.copy(ray.ray.direction).transformDirection(tmpM.copy(room.group.matrixWorld).invert()), k = d.z < -0.01 ? (G.z - o.z) / d.z : 9
+      const soft = (v, half) => { const a = v / half; return (half * 0.84 * a) / Math.cbrt(1 + Math.abs(a) ** 3) }; tmp.addScaledVector(tmp2, k); spot.x = lerp(spot.x, G.x + soft(tmp.x - G.x, G.w / 2), f); spot.y = lerp(spot.y, G.y + soft(tmp.y - G.y, G.h / 2), f); spot.z = G.z + 0.07
+    },
+    /** The two shots of the opening: `shot` sits near behind him, `close` beside him, where his hand, the glass and his outline read. */
+    frame(x, y) {
+      cam.p.copy(W(0.15 + x * 0.1, 1.42 + y * 0.05, 1.75)); cam.l.copy(W(-0.35 + x * 0.22, 1.08 + y * 0.12, -1.7)); cam.fov = 42; this.opening(x, y)
+    },
+    opening(x, y) {
+      const s = ch, a = s.shot, c = s.close; if (a > 0.001) { cam.p.lerp(slim() ? W(-0.35 + x * 0.06, 1.62 + y * 0.04, 1.35) : W(0.12 + x * 0.08, 1.62 + y * 0.04, 0.8), a); cam.l.lerp(slim() ? W(-1.06 + x * 0.05, 0.98, -1.5) : W(-0.96 + x * 0.1, 0.96 + y * 0.05, -1.55), a) }
+      if (c > 0.001) { cam.p.lerp(slim() ? W(0.36 + x * 0.03, 1.46 + y * 0.03, -0.3) : W(-0.12 + x * 0.04, 1.32 + y * 0.03, -0.72), c); if (slim()) cam.p.add(tmp.set(0, 0, 0.32 * Math.sin(Math.PI * c)).applyQuaternion(WQ)); cam.l.lerp(slim() ? W(-1.07, 1.03, -1.36) : W(-1.05 + x * 0.03, 1.13 + y * 0.02, -1.45), c) }
+    },
+    /** The visitor's knock: glass, ringing, with the body of the monitor under it. */
+    tapped(k) {
+      score.knock('glass', 0.8 * k); score.knock('glass', 0.35 * k, 0, true); if (!score.ctx) return
+      const t = score.ctx.currentTime; for (const [f, a, len] of [[2093, 0.2, 0.5], [3322, 0.1, 0.32], [5010, 0.05, 0.16]]) { const v = score.env(score.dry, t, a * k, 0.001, len); v.connect(score.send); score.tone('sine', f, v, t, len + 0.05) }
+    },
+    /** His knuckles on the glass: near, low and dry, where the visitor's knock is high and comes from behind it. */
+    rapped(k) {
+      const s = ch, G = room.screen.at, h = room.group.worldToLocal(fig.skeleton.bones[HAND].getWorldPosition(tmp)), x = clamp(h.x, G.x - 0.34, G.x + 0.34), y = clamp(h.y, G.y - 0.17, G.y + 0.17); room.screen.ripple(x, y, 1.15 + 0.25 * k); s.felt = 1
+      const dx = spot.x - x, dy = spot.y - y, l = Math.hypot(dx, dy) || 1; s.vx += (dx / l) * 2.1; s.vy += (dy / l) * 2.1; if (!calm) s.shake = 1
+      if (score.ctx) { const t = score.ctx.currentTime, d = score.dry, hit = (f, a, len, to) => score.tone('sine', f, score.env(d, t, a, 0.002, len), t, len + 0.05, to); hit(118, 1.15, 0.2, 66); hit(236, 0.5, 0.09, 150); hit(740, 0.12, 0.13, 700); score.hiss('bandpass', 420, 0.9, score.env(d, t, 1.1, 0.001, 0.05), t, 0.09) }
+    },
     tap(e) {
-      const s = ch, hit = touchRoom(true), item = itemOf(hit)
+      const s = ch
+      if (s.stage !== 'window' && s.stage !== 'shelf' && s.stage !== 'exit') { // behind the glass
+        const rec_ = s.open && (s.stage === 'dark' || s.stage === 'heard') && rec.knocks.length < 8, loud = rec_ ? 1 : s.stage === 'answer' ? 0 : 0.4; this.behind(1); if (loud) this.tapped(loud)
+        room.screen.ripple(spot.x, spot.y, 0.35 + 0.75 * loud, true); s.flash = Math.max(s.flash, 0.3 + 0.7 * loud); if (!rec_) return; s.last = s.t; if (!s.knocks) { s.t0 = s.t; score.mix('dark') } s.knocks++; rec.knocks.push({ t: s.t - s.t0, kind: 'glass', p: spot.toArray() }); this.stirs(); return
+      }
+      const hit = touchRoom(true), item = itemOf(hit)
       if (s.stage === 'shelf') { const b = hit?.object.userData.book; if (b !== undefined && b !== s.book) { s.book = b; score.knock('paper', 0.8); showBook(b) } else if (s.book >= 0) { s.book = -1; score.knock('paper', 0.4); showBook(-1) } else if (item !== 'books') this.closeShelf(); return true }
       if (s.stage === 'window' && item) {
         if (item !== 'ball') { s.press = { item, at: s.t }; if (e) { s.downX = s.lastX = e.clientX; s.slid = false } return } // a click touches it; a hold still leads him to the window
         s.touched = true; { s.grab = s.t; s.gx = I.x; s.gy = I.y; room.ball.held = room.ball.p.clone(); score.knock('soft', 0.35) }
         return true
       }
-      if (s.stage === 'dark' || s.stage === 'window') {
-        const kind = hit?.object.userData.kind || 'wood'; score.knock(kind, 0.9); s.flash = 1; s.last = s.t; if (item === 'ball') room.ball.v.set(0.5, 1.6, 0.9); if (item === 'plant') room.shake(0.8)
-        if (s.stage === 'dark') {
-          if (!s.knocks) { s.t0 = s.t; score.mix('dark') } s.knocks++; rec.knocks.push({ t: s.t - s.t0, kind, p: spot.toArray() })
-          if (s.knocks === 1) { say('', 0); hint(HINTS.two) } else if (s.knocks === 2) { hint(HINTS.one); fig.pose('sit'); fig.look(0, -0.3) } else if (s.knocks === 3) hint('')
-        }
-      }
+      if (s.stage === 'window') { score.knock(hit?.object.userData.kind || 'wood', 0.9); s.flash = 1; if (item === 'ball') room.ball.v.set(0.5, 1.6, 0.9); if (item === 'plant') room.shake(0.8) }
       if (e) { s.downX = s.lastX = e.clientX; s.slid = false }
+    },
+    /** What the knocks so far have done to him. */
+    stirs() {
+      const s = ch; if (s.knocks === 1) { say('', 0); hint(HINTS.two); fig.pose('stir1') } else if (s.knocks === 2) { hint(HINTS.one); fig.pose('stir2') }
+      else if (s.stage === 'dark') { hint(''); s.stage = 'heard'; s.q = 0; fig.pose('listen'); fig.look(0, 0); score.mix('silence', 0.12) }
+    },
+    /** From his waking to the visitor's light coming out into the room. s.q: seconds of it, which run up to 1.6 times faster while they hold; only the knocks themselves keep the visitor's own time. */
+    wake(dt) {
+      const s = ch, G = room.screen.at, f = dt * (1 + 0.6 * I.push), q0 = s.q, at = (t) => q0 < t && s.q >= t
+      if (s.open && s.knocks && (s.t - s.last > 1.1 || s.t - s.t3 > 2.6 || (s.knocks < 3 && s.t - s.last > 9))) {
+        if (s.knocks < 3 && s.t - s.last <= 9) return
+        while (rec.knocks.length < 3) rec.knocks.push({ ...rec.knocks.at(-1), t: rec.knocks.at(-1).t + 0.55 }); s.open = false; let end = 0; const all = rec.knocks.slice(0, 6).map((k, i, a) => (end += i ? Math.max(0.2, k.t - a[i - 1].t) : 0)), k = Math.min(1, 2.4 / end); score.rhythm = all.map((t) => t * k); /* no two closer than his hand can knock */ if (s.knocks < 3) { s.knocks = 3; this.stirs() }
+      }
+      if (s.stage === 'dark') return; s.t3 ??= s.t; s.q += f
+      if (s.stage === 'heard') { // bolt upright, a look behind him, then the screen
+        const t = s.q; if (at(1)) score.click(); s.lampOnAt = ss(1, 1.25, t); fig.look(SHOULDER * (ss(0.7, 1.05, t) - ss(2, 2.9, t)), 0.02 - 0.06 * ss(2, 2.9, t)); if (at(3)) { fig.pose('rap') } s.close = ss(1.9, 3.8, t)
+        if (t > 3.85 && !s.open) { s.stage = 'answer'; s.at2 = s.t; s.raps = [...score.rhythm]; s.hits = score.rhythm.map((r) => r + fig.rapHit) }
+      } else if (s.stage === 'answer') {
+        const t = s.t - s.at2; while (s.raps.length && t >= s.raps[0]) { s.raps.shift(); fig.rap() } while (s.hits.length && t >= s.hits[0]) { this.rapped(s.hits.length === 1 ? 1 : 0); s.hits.shift(); if (!s.hits.length) s.lastHit = s.t }
+        if (!s.hits.length && !s.told && s.t - s.lastHit > 0.3) { s.told = true; say(LINES.heard, 5) } if (!s.hits.length && s.t - s.lastHit > 1.05) { s.stage = 'type'; s.q = 0; fig.pose('lean'); fig.look(0, -0.12); score.mix('room', 2) }
+      } else { // who's there? and out comes the light
+        const t = s.q, n = room.screen.type(ASKS[0], clamp((t - 0.45) / 0.85)); if (n > (s.typed || 0)) { s.typed = n; score.key() } if (at(1.3)) say(LINES.window, 6)
+        if (at(1.7)) { score.whoosh(0.22); room.screen.ripple(youRoom.position.x, youRoom.position.y, 0.8, true); s.gate = youRoom.position.clone(); youRoom.position.z = G.z + 0.03; s.flash = 0.7 } if (at(2.1)) { fig.pose('sit') } s.out = ss(1.7, 2.3, t); const back = ss(2, 3.6, t); s.close = 1 - back; s.shot = 1 - back
+        if (t > 3.5) { s.stage = 'window'; s.asked = s.free = s.t; s.asks = 1; s.shot = s.close = 0; s.out = 1; score.step = 0 }
+      }
     },
     drag(e) { // a finger that slides looks around; a finger that stays put sends him to the window
       const s = ch; if (s.stage !== 'window' || s.grab || s.downX === undefined) return; if (!s.slid && Math.abs(e.clientX - s.downX) > 14) { s.slid = true; I.hold = false } if (s.slid) s.turnX = clamp(s.turnX + ((e.clientX - s.lastX) / innerWidth) * 1.9, -0.6, 0.95); s.lastX = e.clientX
@@ -194,22 +248,21 @@ const C = {
     },
     closeShelf() { if (ch.stage !== 'shelf') return; ch.stage = 'window'; ch.book = ch.over = -1; $('book').hidden = true },
     update(dt) {
-      const hit = touchRoom(), s = ch, item = s.tau === 0 && ['window', 'shelf'].includes(s.stage) && !I.park ? itemOf(hit) : null; pointAt(s.stage === 'shelf' ? null : s.grab ? 'Let go to throw' : item && ITEMS[item]); if (s.stage === 'shelf' && hit?.object.userData.book !== undefined) cursor.classList.add('on'); else if (!pointAt.now) cursor.classList.remove('on')
+      const s = ch, early = !['window', 'shelf', 'exit'].includes(s.stage), hit = early ? null : touchRoom(); if (early) this.wake(dt); const item = s.tau === 0 && ['window', 'shelf'].includes(s.stage) && !I.park ? itemOf(hit) : null; pointAt(s.stage === 'shelf' ? null : s.grab ? 'Let go to throw' : item && ITEMS[item]); if (s.stage === 'shelf' && hit?.object.userData.book !== undefined) cursor.classList.add('on'); else if (!pointAt.now) cursor.classList.remove('on')
       if (s.stage === 'shelf' && s.book >= 0) spot.set(-1.95, 1.72, 0.05) // out of the way of the book in front of you
-      s.over = s.stage === 'shelf' ? hit?.object.userData.book ?? -1 : -1; s.flash *= Math.exp(-dt * 1.5); youRoom.position.lerp(spot, 1 - Math.exp(-dt * (s.tau > 0 ? 3.5 : 11))); const lit = clamp(s.knocks / 3)
+      s.over = s.stage === 'shelf' ? hit?.object.userData.book ?? -1 : -1; s.flash *= Math.exp(-dt * (early ? 3.2 : 1.5)); const lit = clamp(s.knocks / 3), inside = early && !s.gate
+      if (inside) { // the light in the glass, knocked about by his knuckles
+        this.behind(1 - Math.exp(-dt * 11)); if (s.stage === 'answer') { const G = room.screen.at; s.near = damp(s.near || 0, 1, 2.5, dt); spot.x = lerp(spot.x, G.x - 0.14 + spot.x * 0.25 - G.x * 0.25, s.near * 0.14); spot.y = lerp(spot.y, G.y, s.near * 0.14) } s.vx += (-s.jx * 260 - s.vx * 11) * dt; s.vy += (-s.jy * 260 - s.vy * 11) * dt; s.jx += s.vx * dt; s.jy += s.vy * dt; s.felt = (s.felt || 0) * Math.exp(-dt * 5); youRoom.position.set(spot.x + s.jx, spot.y + s.jy, spot.z)
+      } else { if (early) spot.set(-0.44, 1.44 + 0.02 * Math.sin(T * 1.7), -1.08); youRoom.position.lerp(spot, 1 - Math.exp(-dt * (s.tau > 0 ? 3.5 : early ? 2 : lerp(2, 11, ss(0, 1.2, s.t - s.free))))) }
+      room.screen.glow((s.gate || youRoom.position).x, (s.gate || youRoom.position).y, (0.62 + 0.07 * Math.sin(T * 2.1) + s.flash * 0.8 + (s.felt || 0) * 1.1) * (1 - s.out) * (early ? 1 : 0)); youRoom.glow.visible = !inside; youRoom.glow.scale.setScalar(0.42 * (early ? lerp(0.5, 1, s.out) + s.flash * 0.6 : 1))
       if (room.ball.held) { ray.setFromCamera(tmp2.set(I.x, I.y, 0), camera); if (ray.ray.intersectPlane(floorAt, tmp)) { room.group.worldToLocal(tmp); room.ball.held.set(clamp(tmp.x, -2.2, 2.4), 0.24, clamp(tmp.z, -1.85, 1.2)) } }
       if (s.knocks && rec.path.length < 900 && s.stage !== 'exit' && (s.sample = (s.sample || 0) + dt) > 0.05) { s.sample = 0; rec.path.push([s.t - s.t0, ...youRoom.position.toArray()]) }
-      s.base = damp(s.base, lit, 1.2, dt); youRoom.light.intensity = 0.05 + s.base * 0.75 + s.flash * 1.3 + s.shelf * 1.1; inkU.uScratch.value = clamp(s.base * 1.1 + s.flash * 0.8); room.flash(s.flash ** 1.6 * 0.9)
-      if (s.stage === 'dark' && s.knocks >= 3 && s.t - s.last > 1.15) { // he heard it
-        s.stage = 'heard'; s.at = s.t; const t0 = rec.knocks[0].t, all = rec.knocks.slice(0, 6).map((k) => k.t - t0), span = all.at(-1) || 1, k = span > 2.4 ? 2.4 / span : 1; score.rhythm = all.map((t) => t * k)
-      }
-      if (s.stage !== 'dark') { const on = ss(0, 1.2, s.t - s.at); s.lampK = damp(s.lampK, s.lampOn, 14, dt); room.lamp.set(on * s.lampK); room.screen.set(on * 0.8) }
+      s.base = damp(s.base, lit, 1.2, dt); youRoom.light.intensity = inside ? 0.12 + s.flash * 8 + (s.felt || 0) * 0.5 : 0.05 + s.base * 0.75 + s.flash * 1.3 + s.shelf * 1.1; inkU.uScratch.value = clamp(0.22 + s.base * 1.1 + s.flash * 0.8); room.flash(early ? 0 : s.flash ** 1.6 * 0.9)
+      s.lampK = damp(s.lampK, s.lampOn, 14, dt); room.lamp.set((early ? s.lampOnAt || 0 : 1) * s.lampK); room.screen.set(early ? lerp(0.34, 0.8, Math.max(s.lampOnAt || 0, s.flash * 0.8)) : 0.8)
       if (s.asked && s.t - s.asked > 4) { s.asked = 0; room.screen.write(undefined, {}) }
-      if (s.stage === 'heard' && s.t - s.at > 1.5) { s.stage = 'answer'; s.at2 = s.t; score.rhythm.forEach((r) => score.knock('wood', 0.7, r + (fig.knockHit || 0))); s.taps = [...score.rhythm]; say(LINES.heard, 5) }
-      if (s.stage === 'answer') { while (s.taps.length && s.t - s.at2 >= s.taps[0]) { s.taps.shift(); fig.knock() } if (!s.taps.length && s.t - s.at2 > score.rhythm.at(-1) + 1.4) { s.stage = 'window'; score.mix('room'); score.step = 0; s.lineAt = s.t + 2.6 } }
       // He is a person, not a puppet: hold and he goes on, let go and he finishes what he is doing, then waits, still looking.
       if (s.stage === 'window' || s.stage === 'exit') {
-        if (s.lineAt && s.t > s.lineAt) { say(LINES.window, 6); s.lineAt = 0 } snow.fall = damp(snow.fall, 0, 1.1, dt)
+        snow.fall = damp(snow.fall, 0, 1.1, dt)
         const go_ = I.push > (s.tau > 0 ? 0.25 : 0.55), last = city && ready ? END : RESTS.at(-1), rest = Math.min(last, RESTS.find((r) => r > s.tau + 1e-3) ?? END), wait = RESTS.includes(s.tau); s.rate = damp(s.rate, go_ ? 1 : wait ? 0 : 0.9, 6, dt); const t0 = s.tau
         if (go_ || !wait) s.tau = go_ ? Math.min(last, s.tau + s.rate * dt) : Math.min(rest, s.tau + Math.max(0.25, Math.min(s.rate, 0.25 + (rest - s.tau) * 4)) * dt); if (s.tau > 0) s.stage = 'exit'
         for (const l of LANDINGS) if (t0 < l && s.tau >= l) score.knock('soft', l < 2 ? 0.12 : 0.26); if (t0 < RISE && s.tau >= RISE) score.whoosh(0.1); if (t0 < OPEN[0] && s.tau >= OPEN[0]) score.whoosh(0.35); if (t0 < GLASS && s.tau >= GLASS) score.knock('glass', 0.25)
@@ -223,12 +276,13 @@ const C = {
       s.lookX = damp(s.lookX, s.turnX, t > 0 ? 1.6 : 6, dt); s.lookY = damp(s.lookY, s.turnY, t > 0 ? 1.6 : 6, dt)
       if (Math.abs(s.lookX) + Math.abs(s.lookY) > 1e-3) { tmp.copy(cam.l).sub(cam.p).applyAxisAngle(UP, s.lookX); tmp.y += tmp.length() * s.lookY; cam.l.copy(cam.p).add(tmp) }
       s.shelf = damp(s.shelf, s.stage === 'shelf' ? 1 : 0, 2.8, dt); if (s.shelf > 0.002) { const q = s.shelf, far = slim() ? -0.25 : -1.2; cam.p.lerp(W(far + I.sx * 0.02, 1.42 + I.sy * 0.02, -0.37 - I.sx * 0.05), q); cam.l.lerp(W(-2.25, slim() ? 1.28 : 1.35, -0.37 - I.sx * 0.08), q) }
+      this.opening(I.sx, I.sy); if (s.shake) { s.shake = s.shake < 0.02 ? 0 : s.shake * Math.exp(-dt * 11); cam.p.y += 0.006 * s.shake * Math.sin(s.t * 70) }
       shoot(dt, 6)
       // him
-      if (!t) { seat(tmp.set(-1.1, 0.62, -0.72), 0); fig.pose(s.knocks < 2 ? 'sleep' : 'sit') }
+      if (!t) { seat(tmp.set(-1.1, 0.62, -0.72), 0); if (!early) fig.pose('sit') }
       else if (t < FLY) { const r = rootAt(t); seat(tmp.set(r.x, r.y, r.z), r.yaw); fig.root.rotateX(-1.35 * r.lie); fig.act((P, clock) => perform(P, ch.tau, clock, ss(...OPEN, ch.tau))) }
       else { const r = rootAt(t); fig.ease = 0.8; seat(tmp.set(r.x, r.y, r.z), r.yaw); fig.pose('fly'); fig.root.rotateX(-1.35 * r.lie) }
-      if (s.stage !== 'dark') { if (out) fig.look(0, 0); else { const r = t ? rootAt(t) : { x: -1.1, y: 0.62, z: -0.75, yaw: 0 }, l = tmp.copy(youRoom.position).sub(tmp2.set(r.x, r.y + 0.66, r.z)), yaw = ((Math.atan2(-l.x, -l.z) - r.yaw + Math.PI * 3) % TAU) - Math.PI; fig.look(clamp(yaw, -1.2, 1.2), clamp(Math.atan2(l.y, Math.hypot(l.x, l.z)), -0.5, 0.6)) } }
+      if (!early || s.out > 0) { if (out) fig.look(0, 0); else { const r = t ? rootAt(t) : { x: -1.1, y: 0.62, z: -0.75, yaw: 0 }, l = tmp.copy(youRoom.position).sub(tmp2.set(r.x, r.y + 0.66, r.z)), yaw = ((Math.atan2(-l.x, -l.z) - r.yaw + Math.PI * 3) % TAU) - Math.PI; fig.look(clamp(yaw, -1.2, 1.2), clamp(Math.atan2(l.y, Math.hypot(l.x, l.z)), -0.5, 0.6)) } }
       if (t) { const c = chairAt(t); room.chair.position.z = CHAIR_Z + c.back; room.chair.rotation.y = c.turn }
       fig.suit = ss(...SUIT, t); room.setWindow(ss(...OPEN, t)); keyA.intensity = 1.9 * leaving; fillA.intensity = 0.22 * leaving; score.energy = k * 0.3
       if (t) spot.set(lerp(1.16 + I.sx * 0.35, 1.15, leaving), lerp(1.62 + I.sy * 0.22, 1.7, leaving), lerp(-1.92, -23, ss(LIFT - 0.2, END, t)))
@@ -241,7 +295,7 @@ const C = {
       const n = room.life(dt, T, youRoom.position, { feet, book: s.over ?? -1, open: s.stage === 'shelf' ? s.book : -1, eye: { p: eyeP, q: WQ.clone().invert().multiply(camera.quaternion) } })
       if (n.rustle) score.rustle(0.35 * n.rustle); if (n.bump > 0.06) score.knock('soft', 0.7 * n.bump)
     },
-    leave() { inkU.uScratch.value = 1; room.flash(0); fig.ease = 0.8; room.ball.held = null; $('book').hidden = true; pointAt(null); room.chair.position.z = CHAIR_Z; room.chair.rotation.y = 0; if (ch.asked) room.screen.write(undefined, {}) },
+    leave() { inkU.uScratch.value = 1; room.flash(0); fig.ease = 0.8; room.ball.held = null; $('book').hidden = true; pointAt(null); room.chair.position.z = CHAIR_Z; room.chair.rotation.y = 0; if (ch.asked || ch.typed) room.screen.write(undefined, {}); room.screen.calm(); youRoom.glow.visible = true; youRoom.glow.scale.setScalar(0.42) },
   },
 
   city: {
@@ -289,7 +343,7 @@ const C = {
 
   water: {
     enter({ jumped }) {
-      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, phi: 1.2, auto: 0, ang: null, pulse: 0 }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); campus?.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = true; say(LINES.water, 1.5); hint(HINTS.wind); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
+      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, auto: 0, ang: null, pulse: 0 }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); campus?.reset(); for (const j of jobs) j.scene.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = true; say(LINES.water, 1.5); hint(HINTS.wind); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
       this.update(1e-4, true)
     },
     tap() { ch.pulse = 1; ch.ang = null }, // a finger landing somewhere new isn't a turn
@@ -297,31 +351,32 @@ const C = {
       const s = ch, wide = Math.min(camera.aspect, 1.8), ang = Math.atan2(I.y, I.x * wide), rad = Math.hypot(I.x * wide, I.y), walking = s.stage !== 'now'
       // Circling winds the years: twelve months a turn, owed to him and walked off as fast as his legs can go.
       if (s.ang !== null && I.moved && rad > 0.14 && walking) s.owed = clamp(s.owed - ((((ang - s.ang + Math.PI * 3) % TAU) - Math.PI) / TAU) * 12, -9, 9); s.ang = ang
-      const idle = I.push > 0.1 && !I.moved; s.auto = damp(s.auto, idle ? 1 : 0, idle ? 2 : 5, dt); if (s.auto < 0.02) s.phi = ang; else s.phi -= I.push * dt * 2.4 * clamp(rate(s.m), 0.3, 0.8)
-      const m0 = s.m, held = (I.push - I.back) * PACE, want = clamp(held + s.owed * 3, -FASTEST, FASTEST); s.owed -= (want - held) * dt; s.v = clamp(damp(s.v, walking ? want : 0, 4, dt), -0.4 - s.m * 2.4, 0.4 + (MONTHS - s.m) * 2.4); if (walking) s.m = clamp(s.m + s.v * rate(s.m) * ss(0.2, 1, s.t) * dt, 0, MONTHS)
+      const idle = I.push > 0.1 && !I.moved; s.auto = damp(s.auto, idle ? 1 : 0, idle ? 2 : 5, dt)
+      const m0 = s.m, held = (I.push - I.back) * PACE, want = clamp(held + s.owed * 3, -FASTEST, FASTEST); s.owed -= (want - held) * dt; s.v = clamp(damp(s.v, walking ? want : 0, 4, dt), -0.4 - s.m * 2.4, 1.6 + (MONTHS - s.m) * 4); if (walking) s.m = clamp(s.m + s.v * rate(s.m) * ss(0.2, 1, s.t) * dt, 0, MONTHS)
       if (Math.floor(s.m) !== Math.floor(m0)) { if (T - (s.note || 0) > 0.15) { score.play(Math.floor(s.m), 0.13); s.note = T } if (Math.floor(s.m) % 12 === 5) score.knock('metal', 0.18) } $('date').textContent = s.m >= MONTHS ? 'Now' : monthName(s.m); if (s.m > 24 && hintNow === HINTS.wind) hint('')
       this.job(s)
       if (s.m >= MONTHS && walking) { s.stage = 'now'; s.v = 0; say(LINES.now, 6); hint(HINTS.rise) }
       if (s.stage === 'now') { s.rise = clamp(s.rise + (I.push * 0.24 - I.back * 0.15) * dt); if (s.rise > 0.02) { score.mix('climb'); hint(''); $('date').hidden = true } if (s.rise > 0.5) { view.u.uVeil.value.setScalar(0.42 * (1 - ss(0.8, 1, s.rise))); veil.a = veil.to = ss(0.5, 0.8, s.rise) } }
       const z = -walkTo(s.m), up = s.rise ** 2 * 60, pace = snap ? 0 : (walkTo(s.m) - walkTo(m0)) / dt, speed = Math.abs(pace); P.set(0, up - DEPTH + fig.heights.walk, z); fig.root.position.copy(P); fig.root.scale.setScalar(1); fig.root.quaternion.identity()
       fig.walkSpeed = speed; fig.walkPhase += ((pace * dt) / strideLength(speed)) * TAU; fig.pose(s.rise > 0.03 ? 'float' : speed > 0.2 ? 'walk' : 'stand')
-      const w = 1 - ss(46.4, 48.6, s.m); if (w > 0.5 && s.auto > 0.02) s.phi = 1.4; const cx = slim() ? -1.75 : CAMPUS.x; cam.p.set(lerp(slim() ? 0.55 : 1.7, cx, w) - I.sx * (slim() ? 0.12 : 0.3), lerp(2.3, 2.7, w) + up * 0.8, z + lerp(6.8, 11, w)); cam.l.set(lerp(slim() ? 0.3 : 0.5, cx, w), lerp(-0.3, 1.86, w) + up * 1.15, z - 16); // beside the campus he walks on the right, and the camera stands back to take it in
+      const jb = ss(46.2, 47.4, s.m), cx = lerp(slim() ? -1.75 : CAMPUS.x, slim() ? -0.9 : -2.3, jb); cam.p.set(cx - I.sx * (slim() ? 0.12 : 0.3), lerp(2.7, 3.3, jb) + up * 0.8, z + 10.8); cam.l.set(cx, lerp(1.86, 3.7, jb) + up * lerp(0.2, 1.15, ss(0.55, 0.85, s.rise)), z - 16); // he walks on the right, and the camera stands back to take each scene in. Going up it looks down over the teams first, then ahead
        cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = z - s.pz; eye.p.z += dz; eye.l.z += dz } s.pz = z; shoot(dt, snap ? Infinity : 4)
       // The visitor's light is the sun. Point below the horizon and it comes down to the water as a lamp, and it's night.
-      const sx = lerp(I.sx, lerp(Math.cos(s.phi) * 0.62 / camera.aspect * 1.5, 0.14, w), s.auto), sy = lerp(I.sy, lerp(0.58 + Math.sin(s.phi) * 0.14, 0.37 - 0.12 * snowAt(s.m), w), s.auto), // by itself it circles, never setting, so that everything he passes can be read, but over the campus it stays up, lower in winter
+      const own = sunAt(s.m), sx = lerp(I.sx, own[0], s.auto), sy = lerp(I.sy, own[1] - 0.12 * snowAt(s.m) + 1.1 * ss(0, 0.45, s.rise), s.auto), // by itself it stays up, so that everything he passes can be read, lower in winter
          sun = tmp.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize(), day = ss(-0.05, 0.17, sun.y), low = sun.y < -0.004 ? (camera.position.y / -sun.y) : 1e9, away = lerp(Math.min(420, low * 0.95), 420, ss(0, 0.2, s.auto)), lamp = ss(0.0, -0.09, sun.y) * (1 - ss(0.1, 0.4, s.rise)) * (1 - s.auto)
       youB.position.copy(camera.position).addScaledVector(sun, away); youB.glow.scale.setScalar(150 * away / 420); youB.light.intensity = 16 * lamp
       // Clicking or holding starts ripples under it: where it touches the sea, or where the sea mirrors it.
       s.pulse = Math.max(s.pulse, I.hold && !s.rise ? 0.4 : 0); if (s.pulse && T > (s.nextRing || 0)) { const far = Math.min(low < 1e9 ? low : camera.position.y / Math.max(sun.y, 0.01), 17); ocean.touch(camera.position.x + sun.x * far, camera.position.z + sun.z * far, 1 + s.pulse * 3.5, far); s.nextRing = T + 0.42; s.pulse = 0 }
-      ocean.update(T, dt, { m: s.m, sun, day, you: youB.position, power: lamp * 0.8, far: lerp(70, 115, day), fog: lerp(0.004, 0.36, day), eye: camera.position, tall: slim(), early: s.t < 0.9 })
+      ocean.update(T, dt, { sun, day, you: youB.position, power: lamp * 0.8, far: lerp(70, 115, day), fog: lerp(0.004, 0.36, day), eye: camera.position })
       if (campus?.update(T, dt, { m: s.m, day, early: s.t < 0.3 || s.rise > 0, tall: slim(), renderer, splash: spray }) === 'caps') { score.whoosh(0.3); for (let i = 0; i < 4; i++) setTimeout(() => now === 'water' && score.play(i * 2 + 4, 0.16), 90 * i) }
+      for (const j of jobs) j.scene.update(T, dt, { on: s.t > 0.3 && s.m >= j.from && s.m < j.to, day, tall: slim(), splash: spray })
       score.energy = 0.5 * s.rise; score.riseRate = 0.1
       if (s.rise >= 1) go('ship', { from: 'water' })
     },
     /** The words for the job whose scene is up, with the month running beside them. Between jobs the month stands in the middle. */
     job(s) {
       const j = s.t > 2.4 && s.stage !== 'now' ? JOBS.find((j) => s.m < j.to) : null, box = $('job'); box.classList.toggle('off', !j); if (s.rise <= 0.02) $('date').hidden = !!j || s.m < JOBS.at(-1).to
-      if (j) { $('j-who').textContent = j.who; $('j-when').textContent = j.when || monthName(s.m); $('j-head').textContent = j.head }
+      if (j) { box.firstElementChild.hidden = !!j.slab; $('j-who').textContent = j.who || ''; $('j-when').textContent = j.slab ? '' : j.when || monthName(s.m); $('j-head').textContent = j.head }
     },
     leave() { $('date').hidden = true; $('job').classList.add('off'); score.clock = true },
   },
@@ -386,66 +441,13 @@ const C = {
     leave() { $('project').hidden = true; document.body.classList.remove('day'); fig.root.scale.setScalar(1) },
   },
 
-  canyon: {
-    enter({ carry, stage }) {
-      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('hole', 0.35); score.energy = 0; score.clock = false; Object.assign(ch, { stage: 'drift', z: GATE - (carry ? 4 : 30), x: 0, y: 0, p: 0, strain: 0, tilt: 0, speed: carry ? clamp(carry, 30, 210) : 16 }); say(LINES.canyon, 8); hint(HINTS.drift); if (!carry) this.update(1e-4, true)
-      if (carry) { ch.z = ch.pz = P.z; ch.x = P.x; ch.y = P.y - R0; ch.q0 = fig.root.quaternion.clone() } // carries on from exactly where he is
-    },
-    update(dt, snap) {
-      const s = ch, end = GATE - 905; ship.group.visible = s.z > GATE - 420; yearsWorld.mesh.visible = earth.mesh.visible = s.stage === 'drift'; const right = ss(-840, -900, s.z - GATE)
-      s.speed = damp(s.speed, s.stage === 'drift' ? lerp(5, 74, I.push) : 0, 1.1, dt); s.z = Math.max(end, s.z - s.speed * dt); const x0 = s.x, y0 = s.y, most = Math.max(45, s.speed * 0.6) * dt, ease = (v, to) => v + clamp(damp(v, to, 0.8, dt) - v, -most, most); s.x = ease(s.x, steer(I.x) * 9 * (1 - right)); s.y = ease(s.y, steer(I.y) * 6 * (1 - right)); P.set(s.x, R0 + s.y, s.z)
-      s.tilt = damp(s.tilt, 1 - right, 0.7, dt); fig.pose('float'); const w = s.tilt; fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(-0.35 * w + Math.sin(T * 0.23) * 0.12 * w, (Math.PI * 0.86 + Math.sin(T * 0.17) * 0.25) * w, (0.95 + Math.sin(T * 0.19) * 0.1) * w)); if (s.q0 && s.t < 3) fig.root.quaternion.slerp(s.q0, 1 - ss(0, 3, s.t))
-      if (s.stage === 'drift' && s.z <= end + 1) { s.stage = 'look'; say(LINES.look, 7); hint(HINTS.look) }
-      if (s.stage === 'look') { s.p = clamp(s.p + (I.push * 0.15 - I.back * 0.15) * dt); if (s.p >= 1) { s.stage = 'let'; say(LINES.let, 0); hint(HINTS.let) } }
-      if (s.stage === 'let') { s.strain = clamp(s.strain + dt / 3); score.mix('strain', 0.8); score.riseRate = 0.22; if (!I.hold && I.push < 0.3) { go('fall'); return } }
-      const p = s.p, e = p * p * (3 - 2 * p), b = Math.PI * e + I.sx * lerp(0.5, 0.42, e), r = lerp(lerp(9.5, 6.5, right), 0.62 - s.strain * 0.04, ss(0.15, 1, p) ** 0.7), hd = fig.head.getWorldPosition(tmp2), sh = s.strain * 0.004; const mid = tmp.copy(P).lerp(hd, ss(0.1, 0.6, p))
-      cam.p.set(mid.x + Math.sin(b) * r + Math.sin(T * 41) * sh, mid.y + lerp(1.1, 0.02, e) + I.sy * lerp(1.6, 0.12, e) + Math.sin(T * 47) * sh, mid.z + Math.cos(b) * r); cam.l.copy(mid); cam.l.z -= lerp(3, 0, ss(0, 0.3, p)); cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = s.z - (s.pz ?? s.z); for (const v of [eye.p, eye.l]) { v.x += s.x - x0; v.y += s.y - y0; v.z += dz } } s.pz = s.z; shoot(dt, snap ? Infinity : lerp(2.4, 6, e))
-      youB.position.copy(P).add(V(I.sx * 5 * (1 - e) + Math.sin(b) * 1.1 * e + I.sx * e * 0.8, 0.8 + I.sy * 3 * (1 - e) + 0.5 * e, lerp(-7, Math.cos(b) * 1.4, e))); youB.glow.scale.setScalar(lerp(2.2, 0.5, e)); youB.light.intensity = lerp(22, 1.2, e); canyon.update(T, dt, tmp.copy(youB.position).sub(canyon.group.position)); hole.u.uYou?.value.copy(youB.position); sizeHole()
-      if (ship.group.visible) ship.update(T, dt, ship.group.worldToLocal(shipYou.copy(youB.position)), rooms); if (scene === B) dust.update(dt, camera)
-      if (s.t > 7 && I.push > 0.3 && s.stage === 'drift') hint('')
-    },
-  },
-
-  fall: {
-    enter() { Object.assign(ch, { f: 0, b0: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); say(''); hint(''); score.mix('fall', 0.4); score.riseRate = -0.35; score.whoosh(0.7); fig.pose('fall'); hint(HINTS.fall) },
-    update(dt) {
-      const s = ch; s.f = clamp(s.f + dt * (I.hold && s.t > 0.6 ? 0.3 : 0.15)); const f = s.f, d0 = P.z - hole.centre.z; const d = lerp(655, 74, ss(0.12, 1, f) ** 1.5), turn = ss(0, 0.32, f); P.set(0, R0, hole.centre.z + d); const full = s.b0 < 0 ? -TAU : TAU, b = lerp(s.b0, Math.abs(s.b0) < 1.6 ? 0 : full, turn), r = lerp(0.62, 6.5, ss(0, 0.4, f))
-      fig.root.position.set(0, R0 - f * 0.4, P.z - 26 * ss(0.4, 1, f)); fig.root.quaternion.setFromEuler(E.set(0.35 * ss(0.1, 0.5, f), 0, Math.sin(T * 0.6) * 0.2 * f)); fig.root.scale.set(1, 1, 1); fig.look(0, 0)
-      cam.p.set(Math.sin(b) * r + I.sx * f, R0 + lerp(0.7, 1.3, turn) + I.sy * f * 0.6, P.z + Math.cos(b) * r); cam.l.set(0, R0 + lerp(0.7, 0.2, turn), P.z - ss(0.1, 0.4, f) * 30); cam.up.set(Math.sin(f * 1.1) * 0.6, 1, 0).normalize(); cam.fov = lerp(42, 74, ss(0.4, 1, f)); const dz = P.z - (s.pz ?? P.z); eye.p.z += dz; eye.l.z += dz; s.pz = P.z; shoot(dt, 7)
-      youB.position.set(I.sx * 2, R0 + 1 + I.sy, P.z - 5); youB.light.intensity = 10 * (1 - f); hole.u.uYou?.value.copy(youB.position); canyon.update(T, dt, V(0, 0, 999)); view.u.uVeil.value.setScalar(0); veil.a = veil.to = ss(0.8, 0.98, f); if (f > 0.8) score.mix('silence', 0.25); if (f >= 1) go('home', { fell: true })
-    },
-    leave() { canyon.group.visible = canyon.lights.visible = false; hole.u.uYou?.value.set(0, 0, 0) },
-  },
-
-  home: {
-    enter() {
-      put(A); before = null; depth(0.05, 900); outdoors(false); room.group.visible = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0.9); room.screen.set(0.8); snow.points.visible = false; city.group.visible = false; for (const g of gatesA) g.group.visible = false; youA.visible = false; youRoom.visible = true; youRoom.light.intensity = 0.8; renderer.shadowMap.autoUpdate = true; fig.suit = 0; fig.pose('sit'); fig.look(0, -0.2); ocean.group.visible = true; inkU.uScratch.value = 1
-      Object.assign(ch, { stage: 'far', q: 0, r: 0, rt: 0, next: 0 }); veil.a = 1; veilTo(1, 9, 0); seat(V(-1.1, 0.62, -0.72), 0); score.mix('silence', 0.2); score.clock = true; say(LINES.black, 5); hint(''); if (!rec.knocks.length || rec.path.length < 2) rec = structuredClone(SAMPLE); const end = Math.min(12, rec.path.at(-1)[0] + 1.2); ch.len = Math.max(end, rec.knocks.at(-1).t + 2); this.update(1e-4, true)
-    },
-    replay(dt) { // the visitor, as he saw them
-      const s = ch, t0 = s.rt; s.rt += dt; if (s.rt > s.len) { s.rt = 0; s.i = 0 } const path = rec.path; s.i ||= 0; while (s.i < path.length - 2 && path[s.i + 1][0] < s.rt) s.i++; const a = path[s.i], b = path[s.i + 1] || a, k = clamp((s.rt - a[0]) / Math.max(0.01, b[0] - a[0])); youRoom.position.set(lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k))
-      s.flash = (s.flash || 0) * Math.exp(-dt * 2); for (const n of rec.knocks) if (n.t >= t0 && n.t < s.rt) { s.flash = 1; score.knock(n.kind, s.stage === 'far' ? 0.5 * ss(0.1, 0.9, s.q) : s.stage === 'say' ? 0.35 : 0.6, 0, s.stage !== 'near'); s.heard = 3 }
-      room.flash(s.flash * 0.35); youRoom.light.intensity = 0.8 + s.flash * 1.6; s.heard = Math.max(0, (s.heard || 0) - dt)
-    },
-    update(dt, snap) {
-      const s = ch; if (s.stage !== 'sent') this.replay(dt)
-      if (s.stage === 'far') {
-        if (s.t > 5.5 && !s.said) { s.said = true; veilTo(0, 1.2, 0); score.mix('far', 2); say(LINES.back, 7); hint(HINTS.near) } if (s.said) s.q = clamp(s.q + (0.02 + I.push * 0.16 - I.back * 0.12) * dt); if (s.q >= 1) { s.stage = 'near'; score.mix('home'); say(LINES.home, 6); hint(HINTS.hold); s.nearAt = s.t }
-        const e = 1 - (1 - s.q) ** 3; cam.p.copy(W(0.15 + I.sx * lerp(3, 0.1, e), lerp(1.7, 1.42, e) + I.sy * lerp(2, 0.05, e), lerp(150, 1.75, e))); cam.l.copy(W(lerp(0.1, -0.35, e), lerp(1.35, 1.08, e), -1.7)); cam.fov = 42; cam.up.copy(UP); if (slim()) { cam.p.add(tmp.copy(W(-0.5 * e, 0, 0.75 * e)).sub(W(0, 0, 0))); cam.l.add(tmp.copy(W(-0.42 * e, 0, 0)).sub(W(0, 0, 0))) } shoot(dt, snap ? Infinity : 5)
-      } else if (s.stage === 'near') {
-        s.r = clamp(s.r + (I.push * 0.17 - I.back * 0.17) * dt); if (s.r > 0.05) hint(''); if (s.r > 0.3 && !s.said2) { s.said2 = true; say(LINES.through, 5) } const p = s.r, e = p * p * (3 - 2 * p), way = ss(0, 0.7, p), turn = ss(0.7, 0.9, p); PATHS.in.getPoint(way, tmp); const back = Math.max(-2.1, -1.72 - this.span()); room.hideWall(p > 0.68 ? 1 : 0)
-        const x = tmp.x, y = tmp.y, z = lerp(tmp.z, back - 0.0, turn), yaw = Math.PI * turn; cam.p.copy(W(x + I.sx * 0.06 * (1 - turn), y, z)); if (slim()) cam.p.add(V().copy(W(-0.5, 0, 0.75)).sub(W(0, 0, 0)).multiplyScalar(1 - ss(0, 0.4, p))); const l0 = tmp2.set(lerp(slim() ? -0.77 : -0.35, -1.1, ss(0, 0.3, p)), lerp(1.08, 1.17, ss(0, 0.3, p)), -1.7), ahead = V(x - Math.sin(yaw) * 2, y, z - Math.cos(yaw) * 2); cam.l.copy(p < 0.45 ? W(l0.x, l0.y, Math.min(l0.z, z - 0.6)) : W(ahead.x, ahead.y, ahead.z)); shoot(dt, 9); youRoom.glow.visible = true
-        if (p >= 1) { s.stage = 'say'; say(LINES.say, 0); $('say').hidden = false; $('message').value = ''; $('message').focus({ preventScroll: true }) }
-      } else { // looking out of his screen
-        const z = -1.72 - this.span(); cam.p.copy(W(-1.1 + I.sx * 0.05, 1.17 + I.sy * 0.03, z)); cam.l.copy(W(-1.1 + I.sx * 0.02, 1.17, 0)); shoot(dt, 5)
-        if (s.stage === 'say') { const l = tmp.copy(youRoom.position).sub(tmp2.set(-1.1, 1.25, -0.75)); fig.look(s.heard ? clamp(Math.atan2(-l.x, -l.z), -1.2, 1.2) : 0, s.heard ? 0.1 : -0.1) }
-        if (s.stage === 'sent') { const t = s.t - s.at; fig.pose(t > 0.8 ? 'lean' : 'sit'); fig.look(0, 0.08); room.lamp.set(0.9 + 0.5 * ss(0.5, 3, t)); youRoom.position.lerp(tmp.set(-1.1, 1.25, -1.45), 1 - Math.exp(-dt * 1.4)); youRoom.light.intensity = damp(youRoom.light.intensity, 1.5, 1, dt); if (t > 6.5) veilTo(1, 1.4, 0); if (t > 8.6 && !s.done) { s.done = true; $('end').hidden = false; $('end').querySelector('.card').classList.add('rise'); score.quiet(3) } }
-      }
-    },
-    span() { const f = Math.tan((camera.fov * Math.PI) / 360); return Math.min(0.22 / f, 0.39 / (f * camera.aspect)) * 1.07 },
-    leave() { $('say').hidden = true; room.hideWall(0); snow.points.visible = true },
-  },
 }
+/** The picture as something small on black: `scale` 0 to 1, `circle` (pixels) cuts it to a disc with a white rim. lens() puts it back. */
+function lens({ scale = 1, circle = 0 } = {}) {
+  if (lens.s === scale && lens.c === circle) return; lens.s = scale; lens.c = circle; const f = $('film'), r = $('rim'); document.body.style.background = scale === 1 && !circle ? '' : '#000'; f.style.transform = scale === 1 ? '' : `scale(${scale})`; f.style.clipPath = circle ? `circle(${circle / scale}px)` : ''; r.hidden = !circle; if (circle) r.style.width = r.style.height = circle * 2 + 'px'
+}
+const FILM = { THREE, A, B, fig, room, hole, canyon, ship, yearsWorld, earth, ocean, snow, dust, score, view, renderer, camera, cam, eye, I, P, V, W, WQ, UP, E, Q, tmp, tmp2, youRoom, youA, youB, gatesA, rooms, GATE, R0, TAU, PATHS, CHAIR_Z, SAMPLE, LINES, HINTS, $, go, say, hint, shoot, depth, put, seat, stageB, outdoors, veilTo, veil, steer, sizeHole, shipYou, slim, lens, inkU, clamp, lerp, ss, damp, get ch() { return ch }, get T() { return T }, get now() { return now }, get scene() { return scene }, get city() { return city }, get rec() { return rec }, set rec(v) { rec = v } }
+Object.assign(C, makeEdge(FILM), makeHome(FILM))
 const drawHole = (r) => hole.draw(r, camera); drawHole.first = (r) => { sizeHole(); hole.prepare(r, camera) }
 
 /** True while going through a ring, with room for one fast frame past it, so nothing solid shoves us aside first. */
@@ -486,8 +488,6 @@ const openFacts = () => { $('facts').hidden = false; paused = true; if (score.ct
 $('facts-btn').onclick = $('e-facts').onclick = openFacts; $('f-close').onclick = () => { $('facts').hidden = true; paused = false; score.mute(score.muted) }
 $('again').onclick = () => { rooms.clear(); seen.clear(); score.parts = { city: false, water: false, rooms: 0 }; for (const b of $('dock').children) b.classList.remove('been'); jump('room') }
 $('pass').onclick = async () => { const b = $('pass'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Copied' } catch { b.textContent = location.href } }
-$('message').oninput = () => score.key()
-$('say').onsubmit = (e) => { e.preventDefault(); if (now !== 'home' || ch.stage !== 'say') return; const text = $('message').value.trim(); if (!text) { $('message').focus(); return } ch.stage = 'sent'; ch.at = ch.t; $('message').blur(); $('say').hidden = true; say(text, 5); score.resolve(); $('sent').textContent = 'This is a first version, so your message wasn’t sent to anyone.' }
 for (const [, p] of Object.entries(PROJECTS)) { const li = document.createElement('li'), s = document.createElement('small'), d = document.createElement('div'), n = document.createElement(p.link ? 'a' : 'b'); s.textContent = p.kind; n.textContent = p.name; if (p.link) { n.href = p.link; n.target = '_blank'; n.rel = 'noopener' } const b = document.createElement('b'); b.append(n); d.append(b, `. ${p.text}`); li.append(s, d); $('f-projects').append(li) }
 
 // ---------------------------------------------------------------- run
@@ -510,7 +510,8 @@ fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.
   const n = city.places.noHeat.clone(), r = city.places.rockefeller.clone(); n.y = Math.max(n.y, 34); r.y = Math.max(r.y, 30); ring('no-heat', n, HOME); ring('christmas-map', r, n); for (const g of gatesA) g.group.visible = false
   // Everything is drawn once before it is needed, in small bites, while you are still in the dark room. A different set of lights needs its own shaders, so each set is one look.
   await warm.look(A, camera, [youA]); await warm.look(A, camera, [youRoom]); await warm.look(A, camera, [youRoom, room.group])
-  campus = await makeCampus({ like: fig, rest: () => warm.rest() }); ocean.group.add(campus.group, ...campus.lights)
+  campus = await makeCampus({ like: fig, rest: () => warm.rest() }); ocean.group.add(campus.group)
+  for (const [make, x, z, from, to] of [[makeBiz, CAMPUS.x, CAMPUS.z, 27.5, 37.2], [makeAgility, -2.3, -12.9, 46.5, 69.4], [makeDeloitte, -2.3, -19.9, 69.8, 1e9]]) { const scene = await make({ like: fig, rest: () => warm.rest() }); scene.group.position.set(x, 0, z); ocean.group.add(scene.group); jobs.push({ scene, from, to }); await warm.rest() } // up from month `from` to month `to`
   worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe() }); ready = true
   await hole.warm(warm); drawHole.first(renderer); await warm.paint(drawHole); await warm.compile(doors.view.quad, doors.view.flat); await warm.paint((r) => r.render(doors.view.quad, doors.view.flat)); { const old = renderer.getRenderTarget(); renderer.setRenderTarget(ocean.pool.a); const water = [ocean.pool.sim, ocean.pool.der].map((m) => renderer.compileAsync(m, ocean.pool.eye)); renderer.setRenderTarget(old); await Promise.all(water); await warm.rest(); ocean.pool.run(renderer, 1 / 60, 0, 0); ocean.pool.fresh = true; await warm.rest() } // the ripples: two small pictures worked out before each frame
   await warm.look(B, camera, [ocean.group], [fig.root, new THREE.Mesh(fig.visor.geometry, hole.visorMaterial)])
@@ -519,4 +520,4 @@ fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.
   for (const id of Object.keys(PROJECTS)) { await warm.rest(); void worlds[id]; await warm.rest(); await warm.look(worlds[id].scene, camera, [], [fig.root]); for (let i = 0; i < 3; i++) { worlds[id].update(0, 0.016); doors.view.render(worlds[id].scene, doorway, null, { target: doors.out, raw: true }); await warm.rest() } } // built ahead, one at a time, and seen once through a ring
   warm.done = true
 })()
-Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get campus() { return campus }, get worlds() { return worlds }, get rec() { return rec } } })
+Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get campus() { return campus }, jobs, get worlds() { return worlds }, get rec() { return rec } } })

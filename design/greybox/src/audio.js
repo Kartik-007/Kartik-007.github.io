@@ -137,6 +137,10 @@ export class Score {
     const set = (l, v, k) => this.bus[l].gain.setTargetAtTime(v, t, k); set('organ', 0.8, 1.4); set('pad', 0.6, 0.9); set('bass', 0.8, 0.5); set('lead', 1, 0.02)
     this.bell(77, t, 1.3); this.bell(81, t + 1, 0.7); this.bell(84, t + 2, 0.5)
   }
+  /** The black hole's pull, 0 to 1, while 'strain' is playing: the rumble grows and the tone climbs faster. Ask as often as you like. */
+  press(k) { this.riseRate = 0.3 + 0.35 * k; if (!this.ctx || this.now !== 'strain') return; const t = this.ctx.currentTime; this.bus.riser.gain.setTargetAtTime(0.22 + 0.2 * k, t, 0.4); this.bus.rumble.gain.setTargetAtTime(0.7 + 0.25 * k, t, 0.4) }
+  /** True silence, echoes and all. hush(false) lets the sound back in. */
+  hush(on) { this.hushed = on; if (this.ctx) this.master.gain.setTargetAtTime(on || this.muted ? 0 : 0.75, this.ctx.currentTime, on ? 0.03 : 0.05) }
   quiet(slow = 2) { if (this.ctx) for (const l of LAYERS) this.bus[l].gain.setTargetAtTime(0, this.ctx.currentTime, slow) }
   reset() { this.ended = false; this.now = null; if (this.ctx) { this.next = this.ctx.currentTime + 0.1; this.step = 0 } }
   update(dt) {

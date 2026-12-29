@@ -169,6 +169,7 @@ function quickRaycast(mesh, ok) {
 /**
  * group, shell (outside of the tower, hidden at first), knockables, chair (pivot on the floor under the sitter), night (Vector2: strength of the scratch lines in the dark, near the window and everywhere)
  * setWindow(k), hideWall(k), flash(k), clock(seconds), moon (the light itself), lamp.set(k), screen.set(k, laptop = k), screen.ghost(k), screen.write(lines, { mirror, size, align })
+ * screen.at { x, y, z, w, h }: the glass, in room coordinates. screen.ripple(x, y, power = 1, warm = false): a knock's rings running over the glass, seen from both sides. screen.glow(x, y, k): the visitor's light behind the glass, seen from the room. screen.type(text, k, { size, mirror }): the first k (0..1) of a text, written where the whole of it will stand. screen.calm(): no rings, no glow.
  * lamp.set goes a little past 1, up to 1.5. While shell.visible is true the moon is out: light the outside with your own key.
  * Lights are never switched off, only turned down to 0, so nothing recompiles in the middle of a shot.
  */
@@ -451,12 +452,29 @@ export function makeRoom({ reads = [] } = {}) {
 
   // ---------- screens ----------
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return [c.getContext('2d'), t] }, SW = 1280, SH = 722, [pen, tex] = canvas(SW, SH), [lapPen, lapTex] = canvas(640, 400)
+  // What happens in the glass itself: the rings of up to six knocks and the light that waits behind it. Both sides of the glass share these numbers, so nothing is made or uploaded while it runs.
+  const RINGS = 6, uRing = { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0)) }, uWarm = { value: new Float32Array(RINGS) }, uGlow = { value: V([0, 0, 0]) }, uNow = { value: 0 }; let nextRing = 0
+  const live = (m, back) => { m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uRing, uWarm, uGlow, uNow }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = position.xy;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform vec4 uRing[${RINGS}]; uniform float uWarm[${RINGS}], uNow; uniform vec3 uGlow; varying vec2 vOn;`).replace('#include <map_fragment>', `
+      vec3 extra = vec3(0.); vec2 bend = vec2(0.);
+      for (int i = 0; i < ${RINGS}; i++) {
+        float a = uNow - uRing[i].z; if (a < 0. || a > 1.7) continue;
+        vec2 to = vOn - uRing[i].xy; float d = length(to), r = .7 * (1. - exp(-2.1 * a)) + .012, w = .0045 + .009 * a, k = uRing[i].w * exp(-2.1 * a) * smoothstep(1.7, 1.2, a), v = 0.;
+        for (int j = 0; j < 3; j++) { float e = (d - r + float(j) * (.03 + .03 * a)) / w; v += exp(-e * e) * (1. - .33 * float(j)) * step(float(j) * (.03 + .03 * a), r); }
+        bend += to / max(d, 1e-3) * v * k * .022; vec3 c = mix(vec3(.92, .95, 1.), vec3(1., .74, .44), uWarm[i]);
+        extra += c * k * (v * .95 + 1.6 * exp(-d * d / .0012) * exp(-7. * a) + .16 * smoothstep(r, r * .3, d) * exp(-3. * a))${back ? ' * .6' : ''};
+      }
+      ${back ? '' : 'float g = dot(vOn - uGlow.xy, vOn - uGlow.xy); extra += uGlow.z * (vec3(1.5, 1.3, 1.02) * exp(-g / .00028) + vec3(1., .6, .28) * (.75 * exp(-g / .0022) + .3 * exp(-g / .013)) + vec3(.9, .45, .18) * .13 * exp(-g / .07));'}
+      vec4 sampledDiffuseColor = texture2D(map, vMapUv + bend / vec2(${S.w.toFixed(3)}, ${S.h.toFixed(3)})); diffuseColor *= sampledDiffuseColor;`).replace('#include <opaque_fragment>', 'outgoingLight += extra;\n#include <opaque_fragment>')
+  }; m.customProgramCacheKey = () => 'his screen ' + back; return m }
   const show2 = (o, name) => { o.name = name; Object.assign(o.userData, { kind: 'glass', name, screen: true }); group.add(o); knockables.push(o); return o }
-  const glass = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), new THREE.MeshBasicMaterial({ map: tex, color: 0 })), 'screen'); glass.position.set(S.x, S.y, S.z + 0.0005)
+  const glass = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), live(new THREE.MeshBasicMaterial({ map: tex, color: 0 }), false)), 'screen'); glass.position.set(S.x, S.y, S.z + 0.0005)
   const lapGlass = show2(new THREE.Mesh(new THREE.PlaneGeometry(lap.w - 0.012, lap.h - 0.014), new THREE.MeshBasicMaterial({ map: lapTex, color: 0 })), 'laptop'); lapGlass.position.set(...onLid(0, lap.h / 2 + 0.002, 0.0002)); lapGlass.quaternion.copy(lidQ)
   drawHole(lapPen, 0, 0, 640, 400); lapPen.fillStyle = '#b9bcbf'; lapPen.fillRect(0, 0, 640, 13); lapPen.fillStyle = '#2a2c2e'; lapPen.fillRect(0, 13, 640, 20); lapTex.needsUpdate = true
   // The same picture seen from inside the monitor. Invisible until ghost(k), but it can be knocked on while the wall is hidden.
-  const ghost = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), new THREE.MeshBasicMaterial({ map: tex, color: 0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.BackSide })), 'screen'); ghost.position.set(S.x, S.y, S.z + 0.002); ghost.renderOrder = 4
+  const ghost = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), live(new THREE.MeshBasicMaterial({ map: tex, color: 0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.BackSide }), true)), 'screen'); ghost.position.set(S.x, S.y, S.z + 0.002); ghost.renderOrder = 4
   const spill = new THREE.SpotLight(0xf3f6fa, 0, 14, 1.32, 1, 1.5); spill.position.set(S.x, S.y - 0.05, S.z + 0.03); spill.target.position.set(S.x, S.y - 0.17, 0); spill.name = 'screen light'; group.add(spill, spill.target)
   const FONT = 'ui-monospace, Menlo, Consolas, monospace', clear = () => { pen.setTransform(1, 0, 0, 1, 0, 0); pen.fillStyle = '#0c0d0e'; pen.fillRect(0, 0, SW, SH) }
   // His usual screen: file list, code, a side panel and a terminal on the left two thirds, the black hole on the right.
@@ -467,7 +485,7 @@ export function makeRoom({ reads = [] } = {}) {
   }
   let last
   const screen = {
-    light: spill, k: 0,
+    light: spill, k: 0, at: S,
     /** Brightness 0 to 1. The laptop follows unless given its own. */
     set(k, laptop = k) { k = clamp(k); laptop = clamp(laptop); screen.k = k; glass.material.color.setScalar(k); lapGlass.material.color.setScalar(laptop); spill.intensity = 1.2 * k + 0.5 * laptop },
     /** How strongly the writing shows from behind, over the view of him. */
@@ -477,6 +495,16 @@ export function makeRoom({ reads = [] } = {}) {
       const id = JSON.stringify([lines, mirror, size, align]); if (id === last) return; last = id; if (!lines) editor(); else { clear(); if (mirror) pen.setTransform(-1, 0, 0, 1, SW, 0); pen.font = `500 ${size}px ${FONT}`; pen.textBaseline = 'middle'; pen.textAlign = align; pen.fillStyle = '#d9dcdf'; lines.forEach((l, i) => pen.fillText(l, align === 'center' ? SW / 2 : 96, SH / 2 + (i - (lines.length - 1) / 2) * size * 1.62)) }
       tex.needsUpdate = true
     },
+    /** A knock on the glass at x, y (room coordinates, the same as his hand's or the light's): rings run out from there and the picture bends under them. The time is clock(t)'s. It needs neither set() nor ghost(), so it shows on a dark screen too. */
+    ripple(x, y, power = 1, warm = false) { uRing.value[nextRing].set(x - S.x, y - S.y, uNow.value, power); uWarm.value[nextRing] = +warm; nextRing = (nextRing + 1) % RINGS },
+    /** The visitor's light just behind the glass at x, y, as he sees it. k 0..1 and a little over. */
+    glow(x, y, k) { uGlow.value.set(x - S.x, y - S.y, k) },
+    /** Letter by letter: how much of `text` is there, k 0..1, with a block after the last letter. Letters never move. Returns how many letters there are, so the caller can sound a key for each. */
+    type(text, k, { size = 130, mirror = false } = {}) {
+      const n = Math.round(text.length * clamp(k)), id = `${text} ${n} ${size} ${mirror}`; if (id === last) return n; last = id; clear(); if (mirror) pen.setTransform(-1, 0, 0, 1, SW, 0)
+      pen.font = `500 ${size}px ${FONT}`; pen.textBaseline = 'middle'; pen.textAlign = 'left'; pen.fillStyle = '#e6e8ea'; const w = pen.measureText(text).width, one = w / text.length, x0 = (SW - w - one * 0.7) / 2; pen.fillText(text.slice(0, n), x0, SH / 2); pen.fillRect(x0 + one * (n + 0.12), SH / 2 - size * 0.42, one * 0.62, size * 0.8); tex.needsUpdate = true; return n
+    },
+    calm() { for (const r of uRing.value) r.z = -99; uGlow.value.z = 0 },
   }
 
   // ---------- looking out from inside the monitor ----------
@@ -486,7 +514,7 @@ export function makeRoom({ reads = [] } = {}) {
   function hideWall(k) { const h = k >= 0.5; if (h === hidden) return; hidden = h; for (const o of [zones.wall, zones.paneL, zones.paneR, zones.mon, zones.laptop, zones.second, glass, lapGlass]) show(o, !h); show(surround, h); show(ghost, h); if (!h) slide(open) }
 
   // ---------- clock ----------
-  function clock(t) { const s = Math.floor(t), f = t - s, kick = f < 0.09 ? 1 + 0.35 * Math.sin((f / 0.09) * Math.PI) : 1; zones.second.rotation.z = (-(s - 1 + kick) / 60) * TAU }
+  function clock(t) { uNow.value = t; const s = Math.floor(t), f = t - s, kick = f < 0.09 ? 1 + 0.35 * Math.sin((f / 0.09) * Math.PI) : 1; zones.second.rotation.z = (-(s - 1 + kick) / 60) * TAU }
 
   // ---------- life ----------
   const ball = { p: V(BALL_HOME), v: V([0, 0, 0]), r: BALL_R, held: null }, axis = V([0, 0, 0]), dq = new THREE.Quaternion(), was = V([0, 0, 0]), off = new THREE.Vector3(), lean = { x: 0, z: 0, vx: 0, vz: 0, shiver: 0 }, face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), show3 = new THREE.Quaternion(), spot3 = new THREE.Vector3(); let seenLight = false, wind = 0

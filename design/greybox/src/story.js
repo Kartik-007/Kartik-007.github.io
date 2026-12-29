@@ -1,22 +1,15 @@
 // Every word on screen, the facts, and the notes for whoever is judging this version. Draft copy.
 export const LINES = {
-  dark: ['Put your headphones on.', 'Then knock three times.'], heard: 'He heard you. He’s knocking back.',
+  dark: ['Put your headphones on.', 'Then knock three times.'], heard: 'He heard you.',
   window: 'He wants to know who’s there.', city: 'He’ll follow the light. You’re the light.', cityRings: 'Fly through a ring to step inside something he built.', cityUp: 'When you’re ready, fly up. Space is right above you.',
-  climb: 'The snow has stopped falling.', ship: 'Earth is below you. Everything else is ahead.', roam: 'Go anywhere you like.', leave: 'When you’ve seen enough, fly to the black hole.', water: 'Time runs faster here.', now: 'This is now.', curl: '',
-  canyon: 'Most of what you send out, you never hear about again.', look: 'You just watch it go.', let: 'Let go.',
-  black: 'But light that gets this close goes all the way round.', back: 'Look far enough, and you see the back of your own head.', home: 'That light is you.', through: 'You were the knock.', say: 'He’s listening. Say something.',
+  climb: 'The snow has stopped falling.', ship: 'This is where we started.', roam: 'Go anywhere you like.', leave: 'When you’ve seen enough, fly to the black hole.', water: 'Time runs faster here.', now: 'This is now.', curl: '',
+  canyon: '', far: 'This is as far as he can go.', let: 'Let go of him.', end: 'Someone’s knocking.',
 }
 export const HINTS = {
-  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Point up and hold to leave, or click Up to space', hold: 'Hold', wind: 'Hold to make the years pass. Let go to look around.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', let: 'Take your finger off the button', fall: 'Hold to fall faster', near: 'Hold to come closer', back: 'Move your light around',
+  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Point up and hold to leave, or click Up to space', hold: 'Hold', wind: 'Hold to make the years pass. Let go to look around.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', grip: 'Hold on to him', let: 'Take your finger off the button', fall: 'Hold to go faster', near: 'Hold to come closer', back: 'Move your light around',
 }
-export const YEARS = [
-  { m: 0, x: -7.5, name: 'UIUC', lines: ['Computer science', 'with honors'], when: '2019 to 2023' },
-  { m: 34, x: 7.5, name: 'BizAnalytica', lines: ['Software development', 'engineer, summer'], when: '2022' },
-  { m: 47, x: -7.5, name: 'Agility', lines: ['Agility Technologies', 'Salesforce developer', 'and administrator'], when: '2023 to 2025' },
-  { m: 72, x: 7.5, name: 'Deloitte', lines: ['AI engineer', 'Agents that use', '30+ tools'], when: '2025 to now' },
-]
 // What stands at the lower left while a job's own scene is up: until month `to`.
-export const JOBS = [{ who: 'University of Illinois', to: 30, head: 'Studied computer science' }, { who: 'BizAnalytica', to: 42.5, when: 'Summer 2022', head: 'Turned database usage into a forecast' }, { who: 'University of Illinois', to: 47.4, when: 'May 2023', head: 'Graduated with honors' }]
+export const JOBS = [{ who: 'University of Illinois', to: 27.5, head: 'Studied computer science' }, { slab: true, to: 38, head: 'Turned raw data into a forecast' }, { who: 'University of Illinois', to: 46.8, when: 'May 2023', head: 'Graduated with honors' }, { slab: true, to: 70, head: 'Improved a budgeting app, then prototyped AI search' }, { slab: true, to: 1e9, head: 'Built AI agents that change how teams work' }] // slab: the company and the years stand in the scene itself
 // His favourite reads, on the shelf in his room: { title, author, why }. Blank until Kartik sends them.
 export const READS = [{ title: 'Harry Potter and the Sorcerer’s Stone', author: 'J. K. Rowling', why: '' }]
 export const MONTHS = 88 // August 2019 to December 2026
@@ -32,15 +25,15 @@ export const PROJECTS = {
   'agent-evolve': { name: 'Agent Evolve', kind: 'Team project', text: 'A website chat agent that improves itself. A coach reads its conversations and proposes one change at a time.', link: 'https://github.com/Aman-Kothari7/agent-evolve', go: 'See the code' },
 }
 export const CHAPTERS = [
-  { id: 'room', name: 'The room' }, { id: 'city', name: 'New York' }, { id: 'ship', name: 'The ship' }, { id: 'water', name: 'The years' }, { id: 'canyon', name: 'The silence' }, { id: 'home', name: 'The knock' },
+  { id: 'room', name: 'The room' }, { id: 'city', name: 'New York' }, { id: 'ship', name: 'The ship' }, { id: 'water', name: 'The years' }, { id: 'canyon', name: 'The edge' }, { id: 'home', name: 'The knock' },
 ]
 export const NOTES = {
   room: { play: 'Knock on different things. Each material sounds different. Your rhythm becomes the melody for the rest of the film. Then look around: the books, ball, plant, lamp and screen all answer.', later: 'More of your favourite books on the shelf. The bed is still a guess.', judge: 'Do you want to touch things? Can you see that he’s curious?' },
   city: { play: 'Fly anywhere. Windows wake up as you pass. Two rings lead into projects. To move on, fly up from anywhere, or click Up to space.', later: 'The full detail of your Christmas map, redrawn in this style.', judge: 'Do you feel in control? Is it fun to just fly?' },
   climb: { play: 'The snow stops, falls upwards, and becomes the stars.', later: 'More time looking down at the city.', judge: 'Does the snow turning into stars land without being explained?' },
-  water: { play: 'Your cursor is the sun. Hold and the years pass, or circle to wind them by hand. Turn backwards to go back. University has its own scene now: the campus rises, the seasons turn, and you graduate.', later: 'The same for BizAnalytica, Agility and Deloitte, in place of their stones.', judge: 'Can a stranger tell what these years were in three seconds?' },
+  water: { play: 'Hold and his career plays out beside him in under 20 seconds. Let go anywhere and he stops while that scene plays on. Circle, or use the wheel, to wind the years by hand, backwards too.', later: 'Finer drawing in each scene, once the order and pace are settled.', judge: 'Can a stranger say what he did at each place after one fast pass?' },
   ship: { play: 'Fly anywhere. Earth is below, the ship with his projects on the left, the years of his career on the right, and the black hole ahead starts the ending. Point at one and keep holding, or click its name. Arrows at the edge show what’s out of sight. Each place you visit adds a part to the music and lights up on the ship.', later: 'More rooms as you build more things.', judge: 'Do you feel free without feeling lost?' },
   inside: { play: 'Move your light around. Each world shows what the project does.', later: 'The real app running inside its world, where that’s possible.', judge: 'Do you get what the project does before reading?' },
-  canyon: { play: 'The music stops. Hold to drift, watch the hole in his visor, then let go of the button.', later: 'Longer silence, slower camera.', judge: 'Did you feel the letting go?' },
-  home: { play: 'The light in the room is a recording of what you did in the first scene.', later: 'Your message really reaches you. If you like, real footage of you looking up.', judge: 'Did the ending make you feel something?' },
+  canyon: { play: 'Hold, and you both fall. When it asks, take your finger off: you are the one holding on to him.', later: 'Your verdict on the pace.', judge: 'Did it hurt a little to let go?' },
+  home: { play: 'You are behind his screen. Knock three times.', later: 'If you like, real footage of you looking up.', judge: 'Did you see that the first knock came from here, and that the last one is for you?' },
 }

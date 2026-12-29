@@ -7,9 +7,9 @@ import { clamp, lerp, ss, rnd, TAU } from './util.js'
 
 const { sin, cos, PI, abs, max } = Math, MONO = '"Martian Mono", Menlo, monospace', SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif'
 /** Month of the graduation, and when everything goes back down behind him. Months count from August 2019. */
-export const GRADUATES = 42.5, LEAVES = 46.5
+export const GRADUATES = 42.5, LEAVES = 46.3
 /** Where the middle of the campus is in the sea. The camera stands at the same x while he walks past. */
-export const CAMPUS = { x: -3.8, z: -5.8 }
+export const CAMPUS = { x: -3.8, z: -5.1 }
 /** 0 to 1: how much snow lies, how much leaf the trees have, how fast leaves fall. */
 const between = (m, a, b, c, d) => ss(a, b, m) * (1 - ss(c, d, m)) // one autumn, one winter and one spring stand for all four years
 export const snowAt = (m) => between(m, 10, 13.5, 20, 23.5)
@@ -128,7 +128,6 @@ const CAPS = [[2.6, 6.3, -9], [4.4, 5.2, -11], [6.3, 7.4, -12], [8.2, 5.6, -13],
 /** Builds the campus. `like`: the figure in the film, whose shapes he shares. `rest`: awaited between parts, so that building it never holds up a frame. */
 export async function makeCampus({ like, rest = async () => {} }) {
   const group = new THREE.Group(); group.position.set(CAMPUS.x, 0, CAMPUS.z)
-  const key = new THREE.DirectionalLight(0xffffff, 0); key.position.set(-7, 9, 13); key.target.position.set(0, 0, 0) // kept outside `group`: a light that comes and goes with it would make every shader be written again
 
   const statue = new THREE.Group(), statueFoam = foam(2.9, 1.95, 1); statue.add(almaMater()); statueFoam.rotation.y = 0.2; await rest()
   const far = new THREE.Group(), stone = new THREE.Group(), path = ink(0.8); stone.add(put(auditorium(), 25, -0.6, -88, -0.03), mesh(new THREE.BoxGeometry(80, 0.3, 2.6), path, [6, 0.02, -27], [0, 0.07, 0]), mesh(new THREE.BoxGeometry(4.4, 0.3, 46), path, [9.4, 0, -50], [0, -0.09, 0])); far.add(pack(stone, { snowy: true })); await rest()
@@ -159,25 +158,25 @@ export async function makeCampus({ like, rest = async () => {} }) {
   const caps = CAPS.map(([x, y, z], i) => { const c = new THREE.Mesh(hat.geometry, hat.material); c.scale.setScalar(2.6); c.position.set(x, -3, z); c.visible = false; c.userData = { x, y, z, at: rnd(i * 3) * 0.45, dx: (rnd(i + 5) - 0.5) * 3 }; group.add(c); return c })
   const snow = drift(1500, { box: [-26, -46, 32, 9], size: 0.05, speed: 0.1 }), fallen = drift(170, { box: [-17, -26, 21, 4], size: 0.17, speed: 0.07, leaf: true }); group.add(statue, far, raft, board, statueFoam, raftFoam, snow, fallen); group.visible = false
 
-  const k = { near: 0, far: 0, gown: 0, since: 0, on: false }, size = new THREE.Vector2()
+  const k = { busy: 0, away: 0, near: 0, far: 0, gown: 0, since: 0, on: false }, size = new THREE.Vector2()
   const walkers = Array.from({ length: 11 }, (_, i) => ({ x: rnd(i * 9 + 2) * 80, dir: i % 2 ? 1 : -1, v: 1.15 + rnd(i) * 0.4, up: i > 7 })), DIP = { statue: -7.4, far: -42, raft: -3.6, board: -6 }
   return {
-    group, lights: [key, key.target], k, him,
+    group, k, him,
     /** Everything back under the sea. */
-    reset() { k.near = k.far = k.gown = 0; k.on = false; k.since = 0; him.pose('sit'); him.root.position.y = SIT; wear(0) },
+    reset() { k.near = k.far = k.gown = k.busy = k.away = 0; k.on = false; k.since = 0; him.pose('sit'); him.root.position.y = SIT; wear(0) },
     /** m: months since the start. day: 0 night to 1. early: hold it under. tall: a phone held upright. splash(x, y, z, power): throws up water. Returns what just happened: 'caps' as they go up. */
     update(t, dt, { m, day, early, tall, renderer, splash }) {
-      const here = !early && m < 56, wide = !early && m < LEAVES, was = k.near; k.near = clamp(k.near + (here ? dt / 1.4 : -dt / 0.8)); k.far = clamp(k.far + (wide ? dt / 1.8 : -dt / 1.2)); group.visible = k.near > 0 || k.far > 0; if (!group.visible) { key.intensity = 0; uSnow.value = 0; return }
-      const e1 = ss(0, 0.85, k.near), e2 = ss(0.12, 1, k.near), f = 1 - (1 - k.far) ** 3, lay = tall ? 1 : 0
+      const here = !early && m < LEAVES + 0.2, wide = !early && m < LEAVES, was = k.near; k.near = clamp(k.near + (here ? dt / 1.4 : -dt / 0.8)); k.far = clamp(k.far + (wide ? dt / 1.8 : -dt / 1.2)); group.visible = k.near > 0 || k.far > 0; if (!group.visible) { uSnow.value = 0; return }
+      k.away = clamp(k.away + (m >= 27.4 && m < 37 ? dt / 0.6 : -dt / 0.65)); const gone = ss(0, 1, k.away) // the summer of 2022: he stays at his desk, but the campus sinks away until he is back to graduate
+      const e1 = ss(0, 0.85, k.near) * (1 - gone), e2 = ss(0.12, 1, k.near), f = (1 - (1 - k.far) ** 3) * (1 - gone), lay = tall ? 1 : 0
       // On a phone there is only room for one thing beside him: the statue stands further back, with him in front of it.
       statue.position.set(lerp(-5.1, -1.9, lay), lerp(DIP.statue, -0.1, e1), lerp(-7.6, -12.5, lay)); statue.rotation.y = 0.2; statue.scale.setScalar(1.08); statueFoam.position.set(statue.position.x, 0.09, statue.position.z); statueFoam.visible = e1 > 0.12
       raft.position.set(lerp(-1.15, 1.05, lay), lerp(DIP.raft, 0.3, e2), lerp(-3.6, -4.2, lay)); raft.scale.setScalar(lerp(1.8, 1.2, lay)); raftFoam.scale.setScalar(raft.scale.x); raftFoam.position.set(raft.position.x, 0.09, raft.position.z - 0.35 * raft.scale.x); raftFoam.visible = e2 > 0.75
       far.position.set(lerp(0, -7, lay), lerp(DIP.far, 0, f), lerp(0, -26, lay)); snow.position.x = fallen.position.x = 0
-      if (k.near !== was && here && splash && e1 < 0.98) { const s = statue.position; for (let i = 0; i < 2; i++) { const a = rnd(t * 60 + i * 7) * TAU; splash(group.position.x + s.x + cos(a) * 2.9, 0.1, group.position.z + s.z + sin(a) * 1.9, 0.6) } }
+      if (k.near !== was && here && splash && e1 < 0.98 && !gone) { const s = statue.position; for (let i = 0; i < 2; i++) { const a = rnd(t * 60 + i * 7) * TAU; splash(group.position.x + s.x + cos(a) * 2.9, 0.1, group.position.z + s.z + sin(a) * 1.9, 0.6) } }
 
       uSnow.value = snowAt(m); uLeaf.value = leafAt(m); for (const l of leaves) l.visible = uLeaf.value > 0.01
-      renderer.getDrawingBufferSize(size); for (const [o, a] of [[snow, snowAt(m)], [fallen, fallAt(m)]]) { const u = o.userData.u; u.uT.value = t; u.uA.value = a * k.far; u.uH.value = size.y * 0.5; o.visible = a * k.far > 0.01 }
-      key.intensity = k.near * lerp(0.8, 2.5, ss(0, 0.45, day))
+      renderer.getDrawingBufferSize(size); for (const [o, a] of [[snow, snowAt(m)], [fallen, fallAt(m)]]) { const u = o.userData.u; u.uT.value = t; u.uA.value = a * k.far * (1 - gone); u.uH.value = size.y * 0.5; o.visible = a * k.far * (1 - gone) > 0.01 }
 
       walkers.forEach((w, i) => { // eight cross in front, three go to and from the auditorium
         const s = (((w.x + t * w.v * w.dir) % 80) + 80) % 80; if (w.up) { const z = -30 - (s % 40); at.set(9.4 + (z + 50) * -0.09 + (i - 9) * 0.9, 0.17, z); Q.setFromAxisAngle(UP, w.dir < 0 ? PI : 0) } else { const x = s - 34; at.set(x, 0.17, -27 - (x - 6) * 0.07 + (w.dir > 0 ? 0.55 : -0.55)); Q.setFromAxisAngle(UP, (-w.dir * PI) / 2) }
@@ -186,8 +185,9 @@ export async function makeCampus({ like, rest = async () => {} }) {
 
       const done = m >= GRADUATES; let news; if (done !== k.on) { k.on = done; k.since = 0; done ? him.act(stands) : him.pose('sit') } k.since += dt; const g0 = k.gown; k.gown = clamp(k.gown + (done ? dt / 1.35 : -dt / 0.7)); if (g0 < 0.8 && k.gown >= 0.8 && done) { news = 'caps'; k.toss = t }
       lift = ss(0.55, 0.86, k.gown); sway = sin(t * 1.7); him.root.position.y = lerp(SIT, STAND, ss(0, 0.34, k.gown)); him.update(t, dt); wear(k.gown)
-      const down = ss(0.04, 0.4, k.gown); desk.position.y = -1.75 * down; desk.visible = down < 0.99; books.count = clamp(2 + Math.floor(m / 4), 2, 13)
-      board.position.set(lerp(-0.35, 1.3, lay), lerp(DIP.board, lerp(5.15, 4.2, lay), ss(0.5, 1, k.near)) - 9 * down * down + sin(t * 0.9) * 0.05, lerp(-6.4, -6.2, lay)); board.scale.setScalar(lerp(0.86, 0.5, lay)); board.visible = k.near > 0.4 && down < 0.97
+      k.busy = clamp(k.busy + (m >= 23.5 && m < 38 ? dt : -dt) / 0.4); const down = ss(0.04, 0.4, k.gown); // the lessons over his desk make way for the summer job (biz.js)
+      desk.position.y = -1.75 * down; desk.visible = down < 0.99; books.count = clamp(2 + Math.floor(m / 4), 2, 13)
+      board.position.set(lerp(-0.35, 1.3, lay), lerp(DIP.board, lerp(5.15, 4.2, lay), ss(0.5, 1, k.near) * (1 - k.busy)) - 9 * down * down + sin(t * 0.9) * 0.05, lerp(-6.4, -6.2, lay)); board.scale.setScalar(lerp(0.86, 0.5, lay)); board.visible = k.near > 0.4 && down < 0.97 && k.busy < 0.99
       const now = Math.floor(t * 2.2); if (board.visible && now !== step) { step = now; board.again() }
 
       for (const c of caps) { // up, slowly over the top, down into the sea, and again

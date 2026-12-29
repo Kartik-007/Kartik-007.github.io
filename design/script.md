@@ -2,15 +2,22 @@
 
 Working draft. Every word a visitor sees, in order. Edit it here, then the film gets updated to match (`greybox/src/story.js` holds the live copy).
 
-## The thought underneath
-**Send it anyway.** Most of what you put out into the world, you never hear about again. It still reaches someone.
-The visitor learns it by doing it: they knock without thinking, and at the end they find out what the knock did.
+## The thought underneath (never said on screen)
+**Everything you'll ever find is on the other side of getting up.** One small knock, and because he got up to look: a city, space, the edge of a black hole. Humans started on Earth, but weren't meant to stop there. You get one life. Go and look.
+
+- **He is Kartik, always:** at the desk, in the suit, everywhere.
+- **The visitor is the light, always.** It wakes him, leads him, holds on to him, and in the end lets go of him.
+- **The knock is the pull to go.** At the end we find out where it came from: the farthest point of the journey.
+- **The screen is what stands between you and it.** He sleeps in front of one. So does the visitor, which is why the last knock is for them.
 
 ## 1. The room
-He is asleep at the desk. The visitor is a small light.
+Dark. He is asleep in front of his monitor. The visitor's light glows behind its glass.
 - Put your headphones on. / Then knock three times.
 - *(prompt)* Click or tap to knock → Two more → One more
-- He wakes, looks for the light, and repeats the visitor's own rhythm: He heard you. He's knocking back.
+- Every knock rings out of the monitor, ripples across it and lights the room from the screen. One: he twitches. Two: his head comes up. Three: awake.
+- Silence. He looks over his shoulder, then at the screen. We move in close. He knocks the visitor's own rhythm back on the glass.
+- He heard you.
+- He types *who's there?* The light slips out through the glass and he follows it with his eyes.
 - He wants to know who's there.
 - *(prompt)* Look around and touch things. Hold when you're ready to go to the window.
 - Things that answer: the bookshelf (favourite reads: Harry Potter and the Sorcerer's Stone so far), the football, the plant, the lamp, the screen ("who's there?").
@@ -39,7 +46,7 @@ Let go at any time and he finishes what he's doing, then waits.
 
 ## 4. The ship (open space: any order from here)
 Wherever you come from is underneath you. From Earth: the ship is on the left, the black hole straight ahead, the years on the right. Signs at the edge of the screen point to anything you can't see. Each place visited adds a part to the music, and each project visited lights its room for good.
-- Earth is below you. Everything else is ahead.
+- This is where we started. *(Earth, below)*
 - *(prompt)* Point at a place and keep holding to go there. Or let go and click its name.
 - Go anywhere you like.
 - When you've seen enough, fly to the black hole.
@@ -47,35 +54,40 @@ Wherever you come from is underneath you. From Earth: the ship is on the left, t
 ## 5. The years (optional visit)
 - Time runs faster here.
 - *(prompt)* Hold to make the years pass. Let go to look around.
-- **University (its own scene):** the campus rises out of the sea: the Alma Mater, the auditorium, students crossing, and him at a desk. One autumn, one winter and one spring stand for the four years, and his books pile up. BizAnalytica rises for its summer in the middle of it. Then he stands up in a cap and gown, holds up his degree, and the caps fly. Seen from behind, no face, no colour. Held all the way, the whole career takes 15 to 20 seconds; let go and he stays, with everything still moving.
+- **University (its own scene):** the campus rises out of the sea: the Alma Mater, the auditorium, students crossing, and him at a desk. One autumn, one winter and one spring stand for the four years, and his books pile up. BizAnalytica rises for its summer in the middle of it. Then he stands up in a cap and gown, holds up his degree, and the caps fly. Seen from behind, no face, no colour. Held all the way, the whole career takes under 20 seconds; let go and he stays, with everything still moving.
   - *(lower left)* University of Illinois, *month* / Studied computer science
   - *(at the end)* University of Illinois, May 2023 / Graduated with honors
-- BizAnalytica, software development engineer, summer 2022 *(in front of the campus for that summer, then goes back down)*
-  - *(lower left)* BizAnalytica, Summer 2022 / Turned database usage into a forecast
-- Agility Technologies, Salesforce developer and administrator, 2023 to 2025
-- Deloitte, AI engineer, 2025 to now
+- **BizAnalytica, summer 2022:** the campus sinks away for the summer and he stays at his desk. His slab rises. A blizzard of data blows in, goes through his screen and settles on the slab as one shape, and the line runs on past the edge: the forecast. Then the campus comes back.
+  - *(on the slab)* BizAnalytica / Software engineer, summer / 2022 *(lower left)* Turned raw data into a forecast
+- **Agility, 2023 to 2025:** the slab is a wall of file drawers. He asks a question, a search runs over the drawers, one shoots open, and the right page flies out: private lines inked over, the answer lit.
+  - *(on the slab)* Agility / Salesforce developer / 2023 to 2025 *(lower left)* Improved a budgeting app, then prototyped AI search
+- **Deloitte, 2025 to now:** the slab is a gateway. People trudge in bent under paper; agents fly out of his screen and take it from them; they walk out upright, into the light. Rising into space shows gateway after gateway to the horizon.
+  - *(on the slab)* Deloitte / AI engineer / 2025 to now *(lower left)* Built AI agents that change how teams work
 - This is now. *(prompt)* Hold to go back up
 
-## 6. The silence (black hole)
-- Most of what you send out, you never hear about again.
-- You just watch it go.
-- Let go. *(prompt)* Take your finger off the button → Hold to fall faster
+## 6. The edge (black hole)
+About 27 seconds if you hold and let go at once, 43 if you leave it alone. Holding speeds up the travelling, never the letting go.
+- *(no words on the way in, past the asteroids)*
+- They fall together, his hand stretched out to the light. The hole fills his visor.
+- This is as far as he can go.
+- Let go of him. *(prompt)* Take your finger off the button. *(If they weren't holding: Hold on to him. If they still don't, the light slips off by itself.)*
+- True silence. The light streams off his glove, one last strand stretches and breaks. He is thrown clear, and lives.
+- He watches it go: slower, redder, gone.
+- Now we are the light. It falls in alone, and everything there is closes into one dot behind it.
 
 ## 7. The knock
-- But light that gets this close goes all the way round.
-- Look far enough, and you see the back of your own head.
-- That light is you.
-- You were the knock.
-- He's listening. Say something.
+- The dot is his monitor, seen from the inside. It's dark, and he is asleep at the desk: the moment before the film began.
+- *(prompt)* Click or tap to knock → Two more → One more. *(If nobody knocks, the first rhythm comes back by itself.)*
+- He wakes, looks round, looks at us, leans in and knocks back on the glass, three times. On the last one: black.
+- Someone's knocking.
 
 ## End card
 KARTIK MEHRA / AI engineer, New York
-You almost never find out where a knock lands. This time you did.
-**Send it anyway.**
+**Knock back** *(LinkedIn)* / Copy the link for someone / Everything about Kartik / Watch it again
 
-## Decided on 28 December 2026
-- The lesson is "Send it anyway".
+## Decided on 28 and 29 December 2026
 - A home-made ship replaces the station, and the middle can be visited in any order.
+- The theme above replaces "Send it anyway". It is shown, never said.
+- The visitor lets go of him, not the other way round. Light behaves like light: it glows, streams and falls, and never looks like an object.
 
 ## Still needed from Kartik
-- One real moment each from UIUC, BizAnalytica, Agility and Deloitte, with photos or video if there are any. They replace the stones.
