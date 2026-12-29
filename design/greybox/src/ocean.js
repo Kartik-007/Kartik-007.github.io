@@ -6,6 +6,18 @@ import { YEARS, MONTHS } from './story.js'
 
 export const R0 = 60, STEP = 0.8 // R0: height of the space scenes. STEP: metres walked per month
 export const Z_NOW = -MONTHS * STEP, Z_END = Z_NOW - 920
+// Time does not run evenly here: it slows where there is something to see. [month, seconds held to get there, metres walked]. Holding all the way takes him through his whole career in 15 to 20 seconds.
+const COURSE = [[0, 0, 0], [30.5, 3.6, 3.6], [34, 4.4, 4.4], [36.6, 6.3, 5.7], [44, 7.1, 6.3], [46.2, 9.6, 7.8], [48.5, 11, 13.2], [60, 13.6, 22], [72, 14.8, 27.5], [MONTHS, 16.6, 34.5]]
+/** A smooth curve through the course that never turns back. */
+const along = (k) => {
+  const n = COURSE.length, x = COURSE.map((c) => c[0]), y = COURSE.map((c) => c[k]), d = x.slice(1).map((v, i) => (y[i + 1] - y[i]) / (v - x[i])), s = x.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])))
+  const f = (m, slope) => { if (m >= x[n - 1]) return slope ? s[n - 1] : y[n - 1] + (m - x[n - 1]) * s[n - 1]; let i = 0; while (m > x[i + 1]) i++; const h = x[i + 1] - x[i], t = (m - x[i]) / h, a = y[i], b = y[i + 1], p = s[i] * h, q = s[i + 1] * h; return slope ? ((6 * t * t - 6 * t) * (a - b) + (3 * t * t - 4 * t + 1) * p + (3 * t * t - 2 * t) * q) / h : (2 * t ** 3 - 3 * t * t + 1) * a + (t ** 3 - 2 * t * t + t) * p + (3 * t * t - 2 * t ** 3) * b + (t ** 3 - t * t) * q }; return f
+}
+const secs = along(1), metres = along(2)
+/** Metres he has walked by month m, and how fast months pass there: 1 is the ordinary speed. */
+export const walkTo = (m) => metres(Math.max(0, m)), rate = (m) => 1 / (5.5 * secs(Math.max(0, m), true))
+/** When each stone is up, [from, to] in months, and how far along it stands. The first years have a scene of their own (uiuc.js), and the summer in between rises beside it and goes back down. */
+const UP = [[1e9, 1e9], [27, 37.6], [46.7, 1e9], [62, 1e9]]
 /** The sea bed is this far below the surface: ankle to shin. */
 export const DEPTH = 0.3
 
@@ -123,7 +135,7 @@ function fan(cols = 340, rows = 250, half = 1.02) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g
 }
 
-const TOP = 4.2, LOW = -4.7, RISE = 1.7, K = new THREE.Vector3()
+const TOP = 4.2, LOW = -4.7, RISE = 1, K = new THREE.Vector3()
 export class Ocean {
   constructor() {
     const g = this.group = new THREE.Group(), pool = this.pool = new Pool(), four = () => new THREE.Vector4(); this.legs = [0, 1].map(() => ({ x: 0, z: 0, y: -DEPTH, depth: 0, down: true, drip: 0, on: false })); this.time = 0; this.seed = 1
@@ -158,12 +170,12 @@ export class Ocean {
     const u = this.u; u.uT.value = t; u.uSun.value.copy(sun); u.uDay.value = day; u.uFar.value = far; u.uFog.value.setScalar(fog); u.uYou.value.copy(you); u.uYouPower.value = power
     this.sun.position.copy(sun).multiplyScalar(80); this.sun.intensity = 2.7 * Math.max(0.05, day); this.fill.intensity = 0.12 + 0.3 * day; this.stars.material.uniforms.uA.value = 1 - day; this.stars.position.z = eye.z; this.sea.position.set(eye.x, 0, eye.z)
     this.stones.forEach((s, i) => { // each comes up about 9 m ahead of him in its month, and goes back down if the years are wound back
-      const d = s.userData, last = i === STONES - 1, up = m >= d.m - (last ? 2 : 8) && !early, // the last one stands further off, so it can still be read when he stops at "now"
+      const d = s.userData, last = i === STONES - 1, up = m >= UP[i][0] && m < UP[i][1] && !early, // the last one stands further off, so it can still be read when he stops at "now"
         k0 = d.k, size = tall ? 0.8 : 1; d.k = clamp(d.k + (up ? dt : -dt) / RISE); d.since = d.k !== k0 ? 0 : d.since + dt; s.visible = d.k > 0
-      s.scale.setScalar(size); s.position.set(tall ? (last ? 1.9 : d.side > 0 ? 2.35 : -2.05) : d.side > 0 ? 3.9 : -3.4, lerp(LOW, 0, ss(0, 1, d.k)), -d.m * STEP - (last ? 15 : 9)); s.rotation.y = -d.side * 0.16
+      s.scale.setScalar(size); s.position.set(tall ? (last ? 1.9 : i === 1 ? 0.5 : -2.05) : i === 1 ? -0.8 : d.side > 0 ? 3.9 : -3.4, lerp(LOW, 0, ss(0, 1, d.k)), i === 1 ? -9.6 : last ? -walkTo(MONTHS) - 2.2 : -walkTo(d.m) - 9); s.rotation.y = -d.side * 0.16
       const top = (s.position.y + TOP) * size, out = d.k > 0 && top > 0.02, wet = !out ? 0 : d.since === 0 ? 1 : ss(2.2, 0.2, d.since), c = Math.cos(s.rotation.y), n = Math.sin(s.rotation.y); u.uRock.value[i].set(s.position.x, s.position.z, s.rotation.y, out ? size : 0); d.uPour.value.set(wet, t * 2.6)
       const age = d.age = d.k > 0 ? (d.age || 0) + dt : 0, beat = Math.floor(age * 24) !== Math.floor((age - dt) * 24)
-      if (beat && age < 4) { const push = age < 0.45 ? 0.75 : 0.95 * Math.sin((age - 0.45) * 6.4) * Math.exp(-(age - 0.45) * 0.75); for (let q = -2; q <= 2; q++) for (let f = out ? -0.62 : 0; f < 1; f += 1.24) this.pool.hit(s.position.x + (q * 0.62 * c + f * n) * size, s.position.z + (-q * 0.62 * n + f * c) * size, 0.42, push * (out ? 0.44 : 0.45)) }
+      if (beat && d.k > 0 && age < 4) { const push = age < 0.45 ? 0.75 : 0.95 * Math.sin((age - 0.45) * 6.4) * Math.exp(-(age - 0.45) * 0.75); for (let q = -2; q <= 2; q++) for (let f = out ? -0.62 : 0; f < 1; f += 1.24) this.pool.hit(s.position.x + (q * 0.62 * c + f * n) * size, s.position.z + (-q * 0.62 * n + f * c) * size, 0.42, push * (out ? 0.44 : 0.45)) }
       if (wet > 0.05) for (let q = wet * dt * 150 + this.rand(); q >= 1; q--) { const side = this.rand() < 0.4, a = (side ? Math.sign(this.rand() - 0.5) * 1.42 : (this.rand() * 2 - 1) * 1.38) * size, f = 0.46 * size, y = side ? top * this.rand() : Math.min(top, (TOP - 2.85) * size) * (0.3 + 0.7 * this.rand()); // off its edges and from under the words
         this.drops.add(s.position.x + a * c + f * n, y, s.position.z - a * n + f * c, (this.rand() - 0.5) * 0.8, -this.rand(), 0.3 + this.rand() * 0.7, 0.014 + 0.026 * this.rand()) }
     })

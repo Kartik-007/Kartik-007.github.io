@@ -46,9 +46,12 @@ Wherever you come from is underneath you. From Earth: the ship is on the left, t
 
 ## 5. The years (optional visit)
 - Time runs faster here.
-- *(prompt)* You're the sun. Hold to make the years pass.
-- UIUC, computer science with honors, 2019 to 2023
-- BizAnalytica, software development engineer, summer 2022
+- *(prompt)* Hold to make the years pass. Let go to look around.
+- **University (its own scene):** the campus rises out of the sea: the Alma Mater, the auditorium, students crossing, and him at a desk. One autumn, one winter and one spring stand for the four years, and his books pile up. BizAnalytica rises for its summer in the middle of it. Then he stands up in a cap and gown, holds up his degree, and the caps fly. Seen from behind, no face, no colour. Held all the way, the whole career takes 15 to 20 seconds; let go and he stays, with everything still moving.
+  - *(lower left)* University of Illinois, *month* / Studied computer science
+  - *(at the end)* University of Illinois, May 2023 / Graduated with honors
+- BizAnalytica, software development engineer, summer 2022 *(in front of the campus for that summer, then goes back down)*
+  - *(lower left)* BizAnalytica, Summer 2022 / Turned database usage into a forecast
 - Agility Technologies, Salesforce developer and administrator, 2023 to 2025
 - Deloitte, AI engineer, 2025 to now
 - This is now. *(prompt)* Hold to go back up

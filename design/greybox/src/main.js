@@ -2,7 +2,8 @@
 import * as THREE from 'three'
 import { InkView, Pace, Warmer, tickInk, inkU, visitorLight } from './ink.js'
 import { Score } from './audio.js'
-import { Ocean, Doors, makeGate, R0, STEP, DEPTH, Z_END } from './ocean.js'
+import { Ocean, Doors, makeGate, R0, STEP, DEPTH, Z_END, walkTo, rate } from './ocean.js'
+import { makeCampus, CAMPUS, snowAt } from './uiuc.js'
 import { makeFigure, strideLength } from './figure.js'
 import { makeRoom } from './room.js'
 import { makeCity, makeSnow } from './city.js'
@@ -14,7 +15,7 @@ import { makeCursor } from './cursor.js'
 import { makeSigns } from './guide.js'
 import { clamp, lerp, ss, damp, TAU } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
-import { READS, LINES, HINTS, MONTHS, monthName, PROJECTS, CHAPTERS, NOTES } from './story.js'
+import { READS, JOBS, LINES, HINTS, MONTHS, monthName, PROJECTS, CHAPTERS, NOTES } from './story.js'
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,7 +25,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('film'), antialias: false, 
 const view = new InkView(renderer), doors = new Doors(renderer), camera = new THREE.PerspectiveCamera(42, 1, 0.1, 9000), score = new Score()
 const A = new THREE.Scene(), B = new THREE.Scene(); let scene = A, before = null; const pace = new Pace(renderer, view); doors.main = view
 const fig = makeFigure(), room = makeRoom({ reads: READS }), snow = makeSnow(), ocean = new Ocean(), hole = makeHole(renderer), canyon = makeCanyon({ length: 900, radius: 34, seed: 1 }), ship = makeShip(), yearsWorld = makeYears(), earth = makeEarth()
-let city = null, worlds = null; const plainVisor = fig.visor.material
+let city = null, worlds = null, campus = null; const plainVisor = fig.visor.material
 const HOME = V(1745, 60, 690); room.group.position.copy(HOME); room.group.rotation.y = Math.PI / 2; room.group.updateMatrixWorld(true)
 const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quaternion.clone()
 const youRoom = visitorLight({ size: 0.42, power: 1, cast: true }), youA = visitorLight({ size: 2.4, power: 30 }), youB = visitorLight({ size: 2.4, power: 30 })
@@ -77,6 +78,7 @@ function readInput(dt) {
   I.moved = Math.max(0, I.moved - dt); I.wheel = damp(I.wheel, 0, 3, dt); I.sx = damp(I.sx, I.x, 9, dt); I.sy = damp(I.sy, I.y, 9, dt)
   I.push = damp(I.push, Math.max(I.hold ? 1 : 0, clamp(I.wheel * 1.6)), I.hold ? 3.2 : 4.5, dt); if (I.push < 0.004) I.push = 0; I.back = clamp(-I.wheel * 1.6)
 }
+const spray = (x, y, z, power) => { const r = Math.random; ocean.drops.add(x, y, z, (r() - 0.5) * 1.6, 1.4 + r() * 3 * power, (r() - 0.5) * 1.6, 0.02 + r() * 0.035) }
 const steer = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.07) ** 1.5
 
 // ---------------------------------------------------------------- words on screen
@@ -287,7 +289,7 @@ const C = {
 
   water: {
     enter({ jumped }) {
-      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, phi: 1.2, auto: 0, ang: null, pulse: 0 }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = false; say(LINES.water, 6); hint(HINTS.wind); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
+      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, phi: 1.2, auto: 0, ang: null, pulse: 0 }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); campus?.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = true; say(LINES.water, 1.5); hint(HINTS.wind); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
       this.update(1e-4, true)
     },
     tap() { ch.pulse = 1; ch.ang = null }, // a finger landing somewhere new isn't a turn
@@ -295,24 +297,33 @@ const C = {
       const s = ch, wide = Math.min(camera.aspect, 1.8), ang = Math.atan2(I.y, I.x * wide), rad = Math.hypot(I.x * wide, I.y), walking = s.stage !== 'now'
       // Circling winds the years: twelve months a turn, owed to him and walked off as fast as his legs can go.
       if (s.ang !== null && I.moved && rad > 0.14 && walking) s.owed = clamp(s.owed - ((((ang - s.ang + Math.PI * 3) % TAU) - Math.PI) / TAU) * 12, -9, 9); s.ang = ang
-      const idle = I.push > 0.1 && !I.moved; s.auto = damp(s.auto, idle ? 1 : 0, idle ? 2 : 5, dt); if (s.auto < 0.02) s.phi = ang; else s.phi -= I.push * dt * 2.4
-      const m0 = s.m, held = (I.push - I.back) * PACE, want = clamp(held + s.owed * 3, -FASTEST, FASTEST); s.owed -= (want - held) * dt; s.v = clamp(damp(s.v, walking ? want : 0, 4, dt), -0.4 - s.m * 2.4, 0.4 + (MONTHS - s.m) * 2.4); if (walking) s.m = clamp(s.m + s.v * dt, 0, MONTHS)
-      if (Math.floor(s.m) !== Math.floor(m0)) { score.play(Math.floor(s.m), 0.13); if (Math.floor(s.m) % 12 === 5) score.knock('metal', 0.18) } $('date').textContent = s.m >= MONTHS ? 'Now' : monthName(s.m); if (s.m > 8 && hintNow === HINTS.wind) hint('')
+      const idle = I.push > 0.1 && !I.moved; s.auto = damp(s.auto, idle ? 1 : 0, idle ? 2 : 5, dt); if (s.auto < 0.02) s.phi = ang; else s.phi -= I.push * dt * 2.4 * clamp(rate(s.m), 0.3, 0.8)
+      const m0 = s.m, held = (I.push - I.back) * PACE, want = clamp(held + s.owed * 3, -FASTEST, FASTEST); s.owed -= (want - held) * dt; s.v = clamp(damp(s.v, walking ? want : 0, 4, dt), -0.4 - s.m * 2.4, 0.4 + (MONTHS - s.m) * 2.4); if (walking) s.m = clamp(s.m + s.v * rate(s.m) * ss(0.2, 1, s.t) * dt, 0, MONTHS)
+      if (Math.floor(s.m) !== Math.floor(m0)) { if (T - (s.note || 0) > 0.15) { score.play(Math.floor(s.m), 0.13); s.note = T } if (Math.floor(s.m) % 12 === 5) score.knock('metal', 0.18) } $('date').textContent = s.m >= MONTHS ? 'Now' : monthName(s.m); if (s.m > 24 && hintNow === HINTS.wind) hint('')
+      this.job(s)
       if (s.m >= MONTHS && walking) { s.stage = 'now'; s.v = 0; say(LINES.now, 6); hint(HINTS.rise) }
       if (s.stage === 'now') { s.rise = clamp(s.rise + (I.push * 0.24 - I.back * 0.15) * dt); if (s.rise > 0.02) { score.mix('climb'); hint(''); $('date').hidden = true } if (s.rise > 0.5) { view.u.uVeil.value.setScalar(0.42 * (1 - ss(0.8, 1, s.rise))); veil.a = veil.to = ss(0.5, 0.8, s.rise) } }
-      const z = -s.m * STEP, up = s.rise ** 2 * 60, pace = snap ? 0 : ((s.m - m0) * STEP) / dt, speed = Math.abs(pace); P.set(0, up - DEPTH + fig.heights.walk, z); fig.root.position.copy(P); fig.root.scale.setScalar(1); fig.root.quaternion.identity()
+      const z = -walkTo(s.m), up = s.rise ** 2 * 60, pace = snap ? 0 : (walkTo(s.m) - walkTo(m0)) / dt, speed = Math.abs(pace); P.set(0, up - DEPTH + fig.heights.walk, z); fig.root.position.copy(P); fig.root.scale.setScalar(1); fig.root.quaternion.identity()
       fig.walkSpeed = speed; fig.walkPhase += ((pace * dt) / strideLength(speed)) * TAU; fig.pose(s.rise > 0.03 ? 'float' : speed > 0.2 ? 'walk' : 'stand')
-      cam.p.set((slim() ? 0.55 : 1.7) - I.sx * (slim() ? 0.12 : 0.3), 2.3 + up * 0.8, z + 6.8); cam.l.set(slim() ? 0.3 : 0.5, -0.3 + up * 1.15, z - 16); cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = z - s.pz; eye.p.z += dz; eye.l.z += dz } s.pz = z; shoot(dt, snap ? Infinity : 4)
+      const w = 1 - ss(46.4, 48.6, s.m); if (w > 0.5 && s.auto > 0.02) s.phi = 1.4; const cx = slim() ? -1.75 : CAMPUS.x; cam.p.set(lerp(slim() ? 0.55 : 1.7, cx, w) - I.sx * (slim() ? 0.12 : 0.3), lerp(2.3, 2.7, w) + up * 0.8, z + lerp(6.8, 11, w)); cam.l.set(lerp(slim() ? 0.3 : 0.5, cx, w), lerp(-0.3, 1.86, w) + up * 1.15, z - 16); // beside the campus he walks on the right, and the camera stands back to take it in
+       cam.up.copy(UP); cam.fov = 42; if (!snap) { const dz = z - s.pz; eye.p.z += dz; eye.l.z += dz } s.pz = z; shoot(dt, snap ? Infinity : 4)
       // The visitor's light is the sun. Point below the horizon and it comes down to the water as a lamp, and it's night.
-      const sx = lerp(I.sx, Math.cos(s.phi) * 0.62 / camera.aspect * 1.5, s.auto), sy = lerp(I.sy, 0.34 + Math.sin(s.phi) * 0.5, s.auto), sun = tmp.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize(), day = ss(-0.05, 0.17, sun.y), low = sun.y < -0.004 ? (camera.position.y / -sun.y) : 1e9, away = lerp(Math.min(420, low * 0.95), 420, ss(0, 0.2, s.auto)), lamp = ss(0.0, -0.09, sun.y) * (1 - ss(0.1, 0.4, s.rise)) * (1 - s.auto)
+      const sx = lerp(I.sx, lerp(Math.cos(s.phi) * 0.62 / camera.aspect * 1.5, 0.14, w), s.auto), sy = lerp(I.sy, lerp(0.58 + Math.sin(s.phi) * 0.14, 0.37 - 0.12 * snowAt(s.m), w), s.auto), // by itself it circles, never setting, so that everything he passes can be read, but over the campus it stays up, lower in winter
+         sun = tmp.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize(), day = ss(-0.05, 0.17, sun.y), low = sun.y < -0.004 ? (camera.position.y / -sun.y) : 1e9, away = lerp(Math.min(420, low * 0.95), 420, ss(0, 0.2, s.auto)), lamp = ss(0.0, -0.09, sun.y) * (1 - ss(0.1, 0.4, s.rise)) * (1 - s.auto)
       youB.position.copy(camera.position).addScaledVector(sun, away); youB.glow.scale.setScalar(150 * away / 420); youB.light.intensity = 16 * lamp
       // Clicking or holding starts ripples under it: where it touches the sea, or where the sea mirrors it.
       s.pulse = Math.max(s.pulse, I.hold && !s.rise ? 0.4 : 0); if (s.pulse && T > (s.nextRing || 0)) { const far = Math.min(low < 1e9 ? low : camera.position.y / Math.max(sun.y, 0.01), 17); ocean.touch(camera.position.x + sun.x * far, camera.position.z + sun.z * far, 1 + s.pulse * 3.5, far); s.nextRing = T + 0.42; s.pulse = 0 }
       ocean.update(T, dt, { m: s.m, sun, day, you: youB.position, power: lamp * 0.8, far: lerp(70, 115, day), fog: lerp(0.004, 0.36, day), eye: camera.position, tall: slim(), early: s.t < 0.9 })
+      if (campus?.update(T, dt, { m: s.m, day, early: s.t < 0.3 || s.rise > 0, tall: slim(), renderer, splash: spray }) === 'caps') { score.whoosh(0.3); for (let i = 0; i < 4; i++) setTimeout(() => now === 'water' && score.play(i * 2 + 4, 0.16), 90 * i) }
       score.energy = 0.5 * s.rise; score.riseRate = 0.1
       if (s.rise >= 1) go('ship', { from: 'water' })
     },
-    leave() { $('date').hidden = true; score.clock = true },
+    /** The words for the job whose scene is up, with the month running beside them. Between jobs the month stands in the middle. */
+    job(s) {
+      const j = s.t > 2.4 && s.stage !== 'now' ? JOBS.find((j) => s.m < j.to) : null, box = $('job'); box.classList.toggle('off', !j); if (s.rise <= 0.02) $('date').hidden = !!j || s.m < JOBS.at(-1).to
+      if (j) { $('j-who').textContent = j.who; $('j-when').textContent = j.when || monthName(s.m); $('j-head').textContent = j.head }
+    },
+    leave() { $('date').hidden = true; $('job').classList.add('off'); score.clock = true },
   },
 
   ship: { // open space: go anywhere, in any order
@@ -499,11 +510,13 @@ fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.
   const n = city.places.noHeat.clone(), r = city.places.rockefeller.clone(); n.y = Math.max(n.y, 34); r.y = Math.max(r.y, 30); ring('no-heat', n, HOME); ring('christmas-map', r, n); for (const g of gatesA) g.group.visible = false
   // Everything is drawn once before it is needed, in small bites, while you are still in the dark room. A different set of lights needs its own shaders, so each set is one look.
   await warm.look(A, camera, [youA]); await warm.look(A, camera, [youRoom]); await warm.look(A, camera, [youRoom, room.group])
+  campus = await makeCampus({ like: fig, rest: () => warm.rest() }); ocean.group.add(campus.group, ...campus.lights)
   worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe() }); ready = true
-  await hole.warm(warm); drawHole.first(renderer); await warm.paint(drawHole); await warm.compile(doors.view.quad, doors.view.flat); await warm.paint((r) => r.render(doors.view.quad, doors.view.flat)); await warm.look(B, camera, [ocean.group], [fig.root, new THREE.Mesh(fig.visor.geometry, hole.visorMaterial)])
+  await hole.warm(warm); drawHole.first(renderer); await warm.paint(drawHole); await warm.compile(doors.view.quad, doors.view.flat); await warm.paint((r) => r.render(doors.view.quad, doors.view.flat)); { const old = renderer.getRenderTarget(); renderer.setRenderTarget(ocean.pool.a); const water = [ocean.pool.sim, ocean.pool.der].map((m) => renderer.compileAsync(m, ocean.pool.eye)); renderer.setRenderTarget(old); await Promise.all(water); await warm.rest(); ocean.pool.run(renderer, 1 / 60, 0, 0); ocean.pool.fresh = true; await warm.rest() } // the ripples: two small pictures worked out before each frame
+  await warm.look(B, camera, [ocean.group], [fig.root, new THREE.Mesh(fig.visor.geometry, hole.visorMaterial)])
   await warm.look(B, camera, [ship.group, canyon.group, canyon.lights], [fig.root])
   const doorway = new THREE.PerspectiveCamera(50, 2.4, 0.1, 600); doorway.position.set(0, 1.5, 12)
   for (const id of Object.keys(PROJECTS)) { await warm.rest(); void worlds[id]; await warm.rest(); await warm.look(worlds[id].scene, camera, [], [fig.root]); for (let i = 0; i < 3; i++) { worlds[id].update(0, 0.016); doors.view.render(worlds[id].scene, doorway, null, { target: doors.out, raw: true }); await warm.rest() } } // built ahead, one at a time, and seen once through a ring
   warm.done = true
 })()
-Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get worlds() { return worlds }, get rec() { return rec } } })
+Object.assign(window, { TAP: () => C[now].tap?.(), film: { get now() { return now }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, step, draw, score, fig, room, ocean, ship, HUB, PLACES, gatesA, hole, camera, eye, renderer, SHIP, START, signs, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get campus() { return campus }, get worlds() { return worlds }, get rec() { return rec } } })

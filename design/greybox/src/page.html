@@ -24,6 +24,7 @@ a { color: inherit }
 .low { display: flex; flex-direction: column; gap: 22px }
 #story { text-align: center; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 10px }
 #date { font-family: var(--slate); font-size: clamp(20px, 2.4vw, 34px); font-variant-numeric: tabular-nums; margin: 0; text-shadow: 0 0 14px #000, 0 0 4px #000 }
+#job { position: absolute; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(104px + env(safe-area-inset-bottom, 0px)); transition: opacity .6s; text-shadow: 0 0 18px #000, 0 0 5px #000 } #job p { margin: 0 0 8px; font-family: var(--slate); font-size: clamp(12px, 1.15vw, 17px) } #job p span { color: var(--chalk); margin-left: 1.1em; font-variant-numeric: tabular-nums } #job h2 { margin: 0; font-size: clamp(27px, 3.4vw, 58px); font-weight: 800; line-height: 1.02; letter-spacing: -.02em }
 #line { margin: 0; font-size: clamp(20px, 2.1vw, 30px); font-weight: 500; line-height: 1.3; max-width: 30ch; text-wrap: balance; transition: opacity .7s; text-shadow: 0 0 18px #000, 0 0 5px #000, 0 1px 2px #000 }
 #line span { display: block }
 #hint { margin: 0; font-size: 15px; color: var(--you); transition: opacity .5s; text-shadow: 0 0 10px #000, 0 0 3px #000 }
@@ -84,6 +85,7 @@ button.label:hover { color: var(--you) } .label small { display: block; font-wei
   <aside id="project" hidden><h2 id="p-name"></h2><p id="p-kind"></p><p id="p-text"></p><p id="p-live"></p><div class="acts"><a id="p-link" target="_blank" rel="noopener"></a><button id="p-back" type="button">Fly on</button></div></aside>
   <aside id="book" hidden><h2 id="b-title"></h2><p id="b-by"></p><p id="b-why"></p><div class="acts"><button id="b-back" type="button">Back to the room</button></div></aside>
   <form id="say" hidden autocomplete="off"><label for="message">Your message to Kartik</label><input id="message" maxlength="140" placeholder="Hello?"><button type="submit">Send</button></form>
+  <div id="job" class="off" aria-live="polite"><p><b id="j-who"></b><span id="j-when"></span></p><h2 id="j-head"></h2></div>
   <div class="low"><div id="story" aria-live="polite"><p id="date" hidden></p><p id="line"><span>Put your headphones on.</span><span>Then knock three times.</span></p><p id="hint">Click or tap to knock</p></div><nav id="dock" aria-label="Projects" hidden></nav><nav id="chapters" aria-label="Scenes"></nav></div>
 </div>
 <section id="end" class="sheet" hidden aria-label="End"><div class="card"><h1>Kartik Mehra</h1><p class="role">AI engineer, New York</p><p class="thought">You almost never find out where a knock lands. This time you did.</p><p class="moral">Send it anyway.</p>

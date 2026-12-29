@@ -1,0 +1,12 @@
+// Plays the university years by holding, and photographs them: node dev/campus.mjs /absolute/dir [seconds,comma,separated] [--size=1400x800] [--dpr=1] [--touch] [--move]
+import { createRequire } from 'node:module'; import { mkdirSync } from 'node:fs'; import { join } from 'node:path'
+const { chromium } = createRequire('/Users/kartikmehra/Developer/wardex/app/node_modules/')('playwright'), args = process.argv.slice(2), o = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.join('=')] })), [out, list] = args.filter((a) => !a.startsWith('--')), [w, h] = (o.size || '1400x800').split('x').map(Number), touch = o.touch !== undefined; mkdirSync(out, { recursive: true })
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +(o.dpr || 1), hasTouch: touch, isMobile: touch })).newPage(), t0 = Date.now()
+p.on('pageerror', (e) => console.log('ERROR', e.message, (e.stack || '').split('\n').slice(1, 3).join())); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.text().slice(0, 1500)))
+await p.goto('file://' + join(import.meta.dirname, '../the-knock.html')); await p.waitForFunction(() => window.film?.warm.done, null, { timeout: 90000 }); console.log('all ready after', Date.now() - t0, 'ms, longest hold-up', await p.evaluate(() => Math.round(film.warm.longest)), 'ms')
+await p.evaluate(() => { film.full(); film.jump('water') }); await p.waitForFunction(() => film.now === 'water'); await p.evaluate(() => { window.__hold = true; film.jump }); let at = 0
+for (const s of (list || '1,2.5,4,6,8,10,12,14,15.5,17,19,21,22.5,24').split(',').map(Number)) {
+  const r = await p.evaluate(([from, to, move]) => { const I = film.I; for (let t = from; t < to; t += 1 / 60) { I.hold = t > 1.2; if (move) { I.x = 0.5 * Math.sin(t); I.y = 0.4; I.moved = 0.2 } film.step(1 / 60) } film.draw(); const i = film.renderer.info.render; return { m: +film.ch.m.toFixed(1), z: +film.P.z.toFixed(1), speed: +film.fig.walkSpeed.toFixed(2), calls: i.calls, tris: i.triangles } }, [at, s, o.move !== undefined]); at = s
+  await p.waitForTimeout(700); await p.evaluate(() => film.draw()); await p.screenshot({ path: join(out, `${String(s).padStart(4, '0')}.png`) }); console.log(s, JSON.stringify(r))
+}
+await b.close()

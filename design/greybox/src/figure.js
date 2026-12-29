@@ -466,9 +466,10 @@ const POSES = {
 
 /* ------------------------------------------------------------------ the figure */
 
-export function makeFigure() {
+/** `like`: another figure whose shapes to share, instead of making them all again. */
+export function makeFigure(like) {
   const root = new THREE.Group(), bones = BONES.map((b, i) => { const o = new THREE.Bone(); o.name = b[0]; o.position.copy(OFF[i]); return o }); bones.forEach((o, i) => (UP[i] < 0 ? root : bones[UP[i]]).add(o)); root.updateMatrixWorld(true)
-  const skeleton = new THREE.Skeleton(bones), uGrow = { value: 0 }, clothes = skin(makeClothes(), skeleton, uGrow, 1), suit = skin(makeSuit(), skeleton, uGrow, 0)
+  const skeleton = new THREE.Skeleton(bones), uGrow = { value: 0 }, clothes = skin(like ? like.skins[0].geometry : makeClothes(), skeleton, uGrow, 1), suit = skin(like ? like.skins[1].geometry : makeSuit(), skeleton, uGrow, 0)
   const head = new THREE.Object3D(); head.position.copy(HEAD).sub(REST[B.head]); bones[B.head].add(head)
   // visor: part of a ball round `head`, uv 0..1 across the opening as seen from in front (u to his left)
   const VR = 0.186, VA = 0.95, vg = grid(18, 48, (u, a) => { const g = u * VA; return [cos(a) * sin(g) * VR, sin(a) * sin(g) * VR, -cos(g) * VR] }), geo = new THREE.BufferGeometry(), n = vg.p.length / 3, uv = new Float32Array(n * 2), k = 0.5 / (sin(VA) * VR)
@@ -491,7 +492,7 @@ export function makeFigure() {
     for (const [S, s] of SIDES) { const i = B['arm' + S], d = V(0, -1, 0).applyQuaternion(show.q[i]), up = clamp(d.y + 0.75, 0, 1.6); bones[i].position.copy(OFF[i]).add(V(-s * 0.012 * up, 0.035 * up + br * 0.003, 0)) } // shoulders rise with the arms
   }
   const soles = [{ p: V(), down: true }, { p: V(), down: true }], api = {
-    root, head, visor, skeleton,
+    root, head, visor, skeleton, skins: [clothes, suit],
     /** Seconds a change of pose takes. */
     ease: 0.8,
     /** How high to put `root` above the floor. */

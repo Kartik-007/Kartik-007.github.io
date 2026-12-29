@@ -7,7 +7,7 @@ export const LINES = {
   black: 'But light that gets this close goes all the way round.', back: 'Look far enough, and you see the back of your own head.', home: 'That light is you.', through: 'You were the knock.', say: 'He’s listening. Say something.',
 }
 export const HINTS = {
-  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Point up and hold to leave, or click Up to space', hold: 'Hold', wind: 'You’re the sun. Hold to make the years pass.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', let: 'Take your finger off the button', fall: 'Hold to fall faster', near: 'Hold to come closer', back: 'Move your light around',
+  knock: 'Click or tap to knock', two: 'Two more', one: 'One more', explore: 'Look around and touch things. Hold when you’re ready to go to the window.', window: 'Hold to go to the window', lead: 'Hold to lead him to the window', out: 'Hold to go outside', fly: 'Move to steer. Hold to fly.', up: 'Point up and hold to leave, or click Up to space', hold: 'Hold', wind: 'Hold to make the years pass. Let go to look around.', ship: 'Point at a place and keep holding to go there. Or let go and click its name.', rise: 'Hold to go back up', drift: 'Hold to drift on', look: 'Keep holding', let: 'Take your finger off the button', fall: 'Hold to fall faster', near: 'Hold to come closer', back: 'Move your light around',
 }
 export const YEARS = [
   { m: 0, x: -7.5, name: 'UIUC', lines: ['Computer science', 'with honors'], when: '2019 to 2023' },
@@ -15,6 +15,8 @@ export const YEARS = [
   { m: 47, x: -7.5, name: 'Agility', lines: ['Agility Technologies', 'Salesforce developer', 'and administrator'], when: '2023 to 2025' },
   { m: 72, x: 7.5, name: 'Deloitte', lines: ['AI engineer', 'Agents that use', '30+ tools'], when: '2025 to now' },
 ]
+// What stands at the lower left while a job's own scene is up: until month `to`.
+export const JOBS = [{ who: 'University of Illinois', to: 30, head: 'Studied computer science' }, { who: 'BizAnalytica', to: 42.5, when: 'Summer 2022', head: 'Turned database usage into a forecast' }, { who: 'University of Illinois', to: 47.4, when: 'May 2023', head: 'Graduated with honors' }]
 // His favourite reads, on the shelf in his room: { title, author, why }. Blank until Kartik sends them.
 export const READS = [{ title: 'Harry Potter and the Sorcerer’s Stone', author: 'J. K. Rowling', why: '' }]
 export const MONTHS = 88 // August 2019 to December 2026
@@ -36,7 +38,7 @@ export const NOTES = {
   room: { play: 'Knock on different things. Each material sounds different. Your rhythm becomes the melody for the rest of the film. Then look around: the books, ball, plant, lamp and screen all answer.', later: 'More of your favourite books on the shelf. The bed is still a guess.', judge: 'Do you want to touch things? Can you see that he’s curious?' },
   city: { play: 'Fly anywhere. Windows wake up as you pass. Two rings lead into projects. To move on, fly up from anywhere, or click Up to space.', later: 'The full detail of your Christmas map, redrawn in this style.', judge: 'Do you feel in control? Is it fun to just fly?' },
   climb: { play: 'The snow stops, falls upwards, and becomes the stars.', later: 'More time looking down at the city.', judge: 'Does the snow turning into stars land without being explained?' },
-  water: { play: 'Your cursor is the sun. Hold and the years pass, or circle to wind them by hand. Each turn is a year, and every month plays one note. Turn backwards to go back.', later: 'A real moment from each job in place of the stones.', judge: 'Does your career read clearly this way?' },
+  water: { play: 'Your cursor is the sun. Hold and the years pass, or circle to wind them by hand. Turn backwards to go back. University has its own scene now: the campus rises, the seasons turn, and you graduate.', later: 'The same for BizAnalytica, Agility and Deloitte, in place of their stones.', judge: 'Can a stranger tell what these years were in three seconds?' },
   ship: { play: 'Fly anywhere. Earth is below, the ship with his projects on the left, the years of his career on the right, and the black hole ahead starts the ending. Point at one and keep holding, or click its name. Arrows at the edge show what’s out of sight. Each place you visit adds a part to the music and lights up on the ship.', later: 'More rooms as you build more things.', judge: 'Do you feel free without feeling lost?' },
   inside: { play: 'Move your light around. Each world shows what the project does.', later: 'The real app running inside its world, where that’s possible.', judge: 'Do you get what the project does before reading?' },
   canyon: { play: 'The music stops. Hold to drift, watch the hole in his visor, then let go of the button.', later: 'Longer silence, slower camera.', judge: 'Did you feel the letting go?' },
