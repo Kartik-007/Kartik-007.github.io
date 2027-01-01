@@ -8,16 +8,22 @@ const BAR = 3 * BEAT, LONG = { held: [0.795, 6 * BAR, 10 * BAR], fall: [1.336, B
 const CHORDS = [[57, 62, 65, 69], [57, 60, 65, 69], [57, 62, 65, 69], [58, 62, 67, 69], [57, 62, 65, 69], [58, 62, 65, 72], [60, 65, 67, 72], [60, 64, 67, 72]], NOTES = [50, 53, 57, 60, 62, 65, 69, 72, 76, 81], EACH = 1.8
 
 export class Music {
-  parts = {}; done = false; cueing = null; long = null
+  parts = {}; asked = {}; line = Promise.resolve(); done = false; cueing = null; long = null
   constructor(ctx, out, send) { this.ctx = ctx; this.out = out; this.send = send; this.t0 = ctx.currentTime + 0.05; for (const n of STEMS) { const g = ctx.createGain(); g.gain.value = 0; g.connect(out); this.parts[n] = { g, v: 0 } } }
-  /** Unpacks the parts one at a time, away from the picture, and lets each join as soon as it is there. Until then there is just quiet. */
-  async load(read = fromPage, rest = idle) {
+  /** Unpacks the parts one at a time, away from the picture, and lets each join as soon as it is there. Until then there is just quiet. `all`: the long pieces too, for rendering the score; the film asks for those with need(). */
+  async load(read = fromPage, rest = idle, all = false) { this.read = read; this.rest = rest; for (const n of [...STEMS, 'notes']) await this.need(n); if (all) for (const n of [...Object.keys(LONG), 'ending']) await this.need(n); this.done = true }
+  /** Unpacks one part, if it isn't there yet. Unpacked music is large, a minute of it is 20 MB, so the pieces that are heard once come when they are close and leave with drop(). */
+  need(n) { return (this.asked[n] ??= (this.line = this.line.then(() => this.unpack(n)))) }
+  async unpack(n) {
     const small = matchMedia('(pointer: coarse)').matches, rate = small ? 32000 : this.ctx.sampleRate // phones get the files at their own rate, which takes a third less memory
-    for (const n of [...STEMS, ...Object.keys(LONG), 'ending', 'notes']) try {
-      await rest(); const data = await read(n), b = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, rate).decodeAudioData(data), at = mark(b); if (this.parts[n]) { Object.assign(this.parts[n], { b, at }); this.run(n) } else this[n + 'Part'] = { b, at }
+    try {
+      await this.rest(); const data = await this.read(n), b = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, rate).decodeAudioData(data), at = mark(b); if (this.parts[n]) { Object.assign(this.parts[n], { b, at }); this.run(n) } else if (this.asked[n]) this[n + 'Part'] = { b, at }
     } catch (e) { console.error('music', n, e) }
-    this.done = true
   }
+  /** The black hole is near: its three pieces, then the ending. */
+  ahead() { for (const n of [...Object.keys(LONG), 'ending']) this.need(n) }
+  /** Somewhere else: what is playing of them plays on, but the page lets go of them. */
+  forget() { for (const n of [...Object.keys(LONG), 'ending']) { delete this.asked[n]; this[n + 'Part'] = null } }
   get at() { return ((((this.ctx.currentTime - this.t0) % LOOP) + LOOP) % LOOP) } // where we are in the 8 bars
   get round() { return Math.max(0, Math.floor((this.ctx.currentTime - this.t0) / LOOP)) }
   run(n) { const p = this.parts[n]; if (!p.b) return; const s = this.ctx.createBufferSource(), t = Math.max(this.ctx.currentTime + 0.03, this.t0); s.buffer = p.b; s.loop = true; s.loopStart = p.at; s.loopEnd = p.at + LOOP; s.connect(p.g); s.start(t, p.at + ((t - this.t0) % LOOP)); p.s = s }
@@ -31,11 +37,12 @@ export class Music {
     g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(loud, when + soft); s.connect(g); g.connect(this.out); s.start(when, p.at + from); this.long = { kind, s, g, zero: when - from }
   }
   /** He is held: from the next bar on, and round and round until he is let go. bar: where to come in, if the sound was off until now. Returns the moment it starts. */
-  hold(bar = 0) { if (this.long || !this.heldPart) return 0; const t = this.next(BAR, 0.08); this.play('held', t, bar * BAR, t, bar ? 1 : 0.004); return t }
+  hold(bar = 0) { this.need('held'); if (this.long || !this.heldPart) return 0; const t = this.next(BAR, 0.08); this.play('held', t, bar * BAR, t, bar ? 1 : 0.004); return t }
   /** Let go. It gathers at once and lands on the next beat. */
   open() { if (!this.fallPart) return; const now = this.ctx.currentTime, beat = this.next(BEAT, 0.12); this.play('fall', Math.max(now, beat - BEAT), Math.max(0, now - beat + BEAT), beat - 0.01, 0.1); this.long.beat = beat }
   /** Falling, and `left` seconds until the circle closes. The last chord comes with the bar nearest to that, however fast the visitor made it go. Ask every frame. */
   land(left) {
+    this.need('fall'); this.need('gone')
     if (!this.fallPart || !this.gonePart || this.long?.kind === 'gone') return; if (this.long?.kind !== 'fall') { if (left > 3) this.open(); return } // the sound came on halfway down
     const now = this.ctx.currentTime, { beat } = this.long, bar = beat + Math.max(1, Math.ceil((now + 0.05 - beat) / BAR)) * BAR; if (left <= 0 || (bar - now < 0.3 && now + left - bar < BAR / 2)) this.play('gone', bar)
   }
@@ -48,6 +55,7 @@ export class Music {
   }
   /** The ending, one piece from the black to the last note. t: seconds since the black, by the film's clock; say it every frame and the music keeps to it. */
   cue(t, hold = true) {
+    this.need('ending')
     const p = this.endingPart, now = this.ctx.currentTime; if (!p || (this.ctx.state !== 'running' && !this.still) || t > p.b.duration - p.at - 0.5) return
     const c = this.cueing; if (c && (!hold || Math.abs(now - c.t - t) < 0.09)) return
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), soft = c ? 0.05 : t < 0.5 ? 0.01 : 0.5; s.buffer = p.b; g.gain.setValueAtTime(0, now); g.gain.setTargetAtTime(1, now, soft); s.connect(g); g.connect(this.out); s.start(now, p.at + Math.max(0, t)); if (c) this.drop(0.05); this.cueing = { s, g, t: now - Math.max(0, t) }

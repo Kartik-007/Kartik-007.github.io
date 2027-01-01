@@ -7,21 +7,21 @@ import { makeCampus, CAMPUS, snowAt } from './uiuc.js'
 import { makeBiz } from './biz.js'
 import { makeAgility } from './agility.js'
 import { makeDeloitte } from './deloitte.js'
-import { makeFigure, strideLength } from './figure.js'
-import { makeRoom } from './room.js'
+import { makeFigure, readyFigure, strideLength } from './figure.js'
+import { roomParts } from './room.js'
 import { makeCity, makeSnow } from './city.js'
-import { makeHole, makeCanyon } from './space.js'
+import { makeHole, canyonParts } from './space.js'
 import { makeEarth, makeYears } from './planets.js'
 import { makeWorlds } from './worlds.js'
 import { sculptures } from './sculpt.js'
-import { makeShip } from './ship.js'
+import { shipParts } from './ship.js'
 import { makeEdge } from './edge.js'
 import { makeHome } from './home.js'
 import { makeCursor } from './cursor.js'
 import { makeSigns, makeCard } from './guide.js'
 import { makeMap } from './map.js'
 import { chart } from './brush.js'
-import { clamp, lerp, ss, damp, TAU } from './util.js'
+import { clamp, lerp, ss, damp, TAU, slice, breathe } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
 import { makeCoach } from './coach.js'
 import { makeTeller } from './teller.js'
@@ -35,7 +35,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const renderer = new THREE.WebGLRenderer({ canvas: $('film'), antialias: false, depth: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true
 const view = new InkView(renderer), doors = new Doors(renderer), camera = new THREE.PerspectiveCamera(42, 1, 0.1, 9000), score = new Score()
 const A = new THREE.Scene(), B = new THREE.Scene(); let scene = A, before = null; const pace = new Pace(renderer, view); doors.main = view
-const fig = makeFigure(), room = makeRoom({ reads: READS }), snow = makeSnow(), ocean = new Ocean(), hole = makeHole(renderer), canyon = makeCanyon({ length: 900, radius: 34, seed: 1 }), ship = makeShip(), yearsWorld = makeYears(), earth = makeEarth()
+// Built a few milliseconds at a time, so the page answers from the start. Nothing here waits for the network.
+score.ready(); await readyFigure(); const fig = makeFigure(); await breathe(); const room = await slice(roomParts({ reads: READS })); await breathe(); const snow = makeSnow(), ocean = new Ocean(); await breathe()
+const hole = makeHole(renderer), canyon = await slice(canyonParts({ length: 900, radius: 34, seed: 1 })); await breathe(); const ship = await slice(shipParts()); await breathe(); const yearsWorld = makeYears(), earth = makeEarth(); await breathe()
 let city = null, worlds = null, campus = null, jobs = [], sculpt = null, sculpting = null; const plainVisor = fig.visor.material
 const HOME = V(1745, 60, 690); room.group.position.copy(HOME); room.group.rotation.y = Math.PI / 2; room.group.updateMatrixWorld(true)
 const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quaternion.clone()
@@ -659,18 +661,27 @@ function loop(t) {
 }
 fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.compile(A, camera).finally(() => { lit = true }); requestAnimationFrame(loop)
 ;(async () => {
-  await sleep(60); city = await makeCity({ slice: 7 }); A.add(city.group); city.set({ you: V(0, -999, 0), power: 0, fade: 0, lights: 1 })
+  await sleep(60); const globe = earth.ready(); city = await makeCity({ slice: 7 }); A.add(city.group); city.set({ you: V(0, -999, 0), power: 0, fade: 0, lights: 1 })
   // Everything is drawn once before it is needed, in small bites, while you are still in the dark room. A different set of lights needs its own shaders, so each set is one look.
   await warm.look(A, camera, [youA]); await warm.look(A, camera, [youRoom]); await warm.look(A, camera, [youRoom, room.group])
   campus = await makeCampus({ like: fig, rest: () => warm.rest() }); ocean.group.add(campus.group)
   for (const [make, x, z, from, to] of [[makeBiz, CAMPUS.x, CAMPUS.z, 27.5, 37.2], [makeAgility, -2.3, -12.9, 46.5, 69.4], [makeDeloitte, -2.3, -19.9, 69.8, 1e9]]) { const scene = await make({ like: fig, rest: () => warm.rest() }); scene.group.position.set(x, 0, z); ocean.group.add(scene.group); jobs.push({ scene, from, to }); await warm.rest() } // up from month `from` to month `to`
-  worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe(), get sculpt() { return sculpt } }); ready = true; await warm.rest()
+  worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe(), get sculpt() { return sculpt } }); await globe; ready = true; await warm.rest()
   map = makeMap({ root: body, touch: I.touch, onPick: visit, onClose: mapClosed }); sculpting = sculptures().then((s) => { sculpt = s; ship.dress?.(s) }).catch((e) => console.error('sculptures', e))
   await doorway.ready(warm, doors.view); await hole.warm(warm); drawHole.first(renderer); await warm.paint(drawHole); await warm.compile(doors.view.quad, doors.view.flat); await warm.paint((r) => r.render(doors.view.quad, doors.view.flat)); { const old = renderer.getRenderTarget(); renderer.setRenderTarget(ocean.pool.a); const water = [ocean.pool.sim, ocean.pool.der].map((m) => renderer.compileAsync(m, ocean.pool.eye)); renderer.setRenderTarget(old); await Promise.all(water); await warm.rest(); ocean.pool.run(renderer, 1 / 60, 0, 0); ocean.pool.fresh = true; await warm.rest() } // the ripples: two small pictures worked out before each frame
   await warm.look(B, camera, [ocean.group], [fig.root, new THREE.Mesh(fig.visor.geometry, hole.visorMaterial)])
   await sculpting; await warm.look(B, camera, [ship.group, canyon.group, canyon.lights], [fig.root])
   const ahead = new THREE.PerspectiveCamera(50, 2.4, 0.1, 600); ahead.position.set(0, 1.5, 12)
   for (const id of Object.keys(worlds)) { await warm.rest(); await worlds.ahead(id, () => warm.rest()); const w = worlds[id]; await w.ready; await warm.rest(); await warm.look(worlds[id].scene, camera, [], [fig.root]); for (let i = 0; i < 3; i++) { worlds[id].update(0, 0.016); doors.view.render(worlds[id].scene, ahead, null, { target: doors.out, raw: true }); await warm.rest() } if (id === 'hold') await doorway.ready(warm, doors.view, w) } // built ahead, one at a time, and seen once through a ring
-  warm.done = true
+  warm.done = true; lighten(); resume()
 })()
+/** Once the graphics card has a shape, the page's own copy of it is only weight, about 100 MB in all. What something still reads, or writes, is left alone. */
+function lighten() {
+  const roots = [A, B, ...Object.values(worlds).map((w) => w.scene)], seen = new Set([fig.visor.geometry]), slim = (a) => { if (!a?.array || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.array.length < 3000) return; a.array = new a.array.constructor(0) }
+  for (const root of roots) root.traverse((o) => { const g = o.geometry; if (!g || !warm.sent.has(g)) return; if (o.frustumCulled) { if (!g.boundingSphere) g.computeBoundingSphere(); if (o.boundingSphere === null) o.computeBoundingSphere() } })
+  for (const root of roots) root.traverse((o) => { const g = o.geometry; if (!g || seen.has(g) || !warm.sent.has(g)) return; seen.add(g); for (const k in g.attributes) slim(g.attributes[k]); slim(g.index) })
+}
+/** A phone may take the graphics card away from a page it has put to sleep. Everything is made afresh then, and the visitor is back where they were. */
+const place = 'the-knock-at'; renderer.domElement.addEventListener('webglcontextrestored', () => { try { sessionStorage.setItem(place, now === 'inside' ? backTo.id : ['city', 'water', 'ship', 'canyon'].includes(now) ? now : '') } catch {} location.reload() })
+function resume() { let at = ''; try { at = sessionStorage.getItem(place) || ''; sessionStorage.removeItem(place) } catch {} if (at && early()) visit(at) }
 Object.assign(window, { TAP: () => C[now].tap?.(), film: { C, get now() { return now }, get T() { return T }, get ch() { return ch }, get ready() { return ready }, I, P, go, jump, pick, visit, step, draw, score, fig, room, ocean, ship, HUB, PLACES, hole, about, rooms, get map() { return map }, get sculpt() { return sculpt }, camera, eye, renderer, SHIP, START, signs, coach, doorway, view, doors, pace, ray, warm, full(on = true) { pace.on = !on; view.scale = 1 }, get city() { return city }, get campus() { return campus }, jobs, get worlds() { return worlds }, get rec() { return rec } } })

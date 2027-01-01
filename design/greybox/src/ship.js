@@ -2,7 +2,7 @@
 // The spine runs along x with its nose at -x. Six rooms hang above and below it, and all their doors face +z.
 import * as THREE from 'three'
 import { inkMaterial, LAMP, visitorLight, starPoints, pixU } from './ink.js'
-import { clamp, lerp, rnd, ss, TAU } from './util.js'
+import { clamp, lerp, rnd, ss, TAU, finish } from './util.js'
 import { makeGate } from './ocean.js'
 import { makeHole } from './space.js' // only for the demo, like the next one
 import { sculptures } from './sculpt.js'
@@ -109,7 +109,8 @@ function shipInk(o) {
 }
 const WARM = 'vec3(1., .43, .13)'
 
-export function makeShip() {
+export const makeShip = () => finish(shipParts())
+export function* shipParts() {
   const group = new THREE.Group(), any = { value: 0 }, wins = [], blinks = [], lamps = { value: DOORS.map((d) => new THREE.Vector4(d[1], d[2], d[3] + 1.5, 0)) }
   // An open door that has been visited throws a little warm light on the hull round it.
   const hull = shipInk({ vertexHead: HEAD, vertexBody: BODY, uniforms: { uLamps: lamps, uAny: any }, fragmentHead: FRAG + 'uniform vec4 uLamps[6]; uniform float uAny;', fragmentBody: `inkToneV = vTone; float warm = 0.; if (uAny > 0.) for (int k = 0; k < 6; k++) { vec3 to = uLamps[k].xyz - vInkP; float r = max(length(to) - 10., 0.); warm += uLamps[k].w * (.35 + .65 * max(dot(normalize(vInkN), normalize(to)), 0.)) / (1. + r * r * .09); } outgoingLight += ${WARM} * warm * 1.1; inkLight += warm * .45;` })
@@ -182,10 +183,10 @@ export function makeShip() {
   for (const [x, y, z] of [[2, 6, -6], [20, 5, -6], [11, 4, -9]]) k.rod(V(x, y, z), V(11, 34, -4), 0.12, 0.8, 5)
   // Drive for the radiator that hangs below.
   k.rod(V(-9.5, -5, -5), V(-9.5, -9, -5), 1.6, 0.9, 16); k.hoop(V(-9.5, -8.6, -5), Y, 1.8, 0.35, 0.95, 20, 6)
-  done(k)
+  yield; done(k)
 
   // ── Nose: a blunt faceted head, a window for every mood, and a grille like a row of teeth ──
-  k = K(); {
+  yield; k = K(); {
     const N = 12, P = [[5.4, -65], [6.8, -66.5], [8.1, -70], [8.3, -77], [7.2, -82], [4.9, -86], [2.3, -88]], at = (j, a) => V(P[j][1], P[j][0] * Math.cos(a) * 1.04, P[j][0] * Math.sin(a)), st = -Math.PI / N
     for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < N; i++) {
       const a0 = st + (i / N) * TAU, a1 = a0 + TAU / N, q = [at(j, a0), at(j, a1), at(j + 1, a1), at(j + 1, a0)], c = q.reduce((s, v) => s.add(v), V()).multiplyScalar(0.25), n = q[2].clone().sub(q[0]).cross(q[3].clone().sub(q[1])).normalize(); if (n.dot(V(c.x + 76, c.y, c.z)) < 0) n.negate()
@@ -204,7 +205,7 @@ export function makeShip() {
   } done(k)
 
   // ── 1. skill-smith: a packing shed made of shipping boxes, with the crane that carries the lure ──
-  k = K(); { const g = DOORS[0], [, x, y, z] = g, c = V(x, y, z - 11.8); neck(k, x, 4, 7.5, 0); collar(k, g); k.chunk(c, 29, 28, 19.6, 0.9, 0.6, Y); dressBox(k, c, 29, 28, 19.6, 0, [0, 0], 'lr')
+  yield; k = K(); yield; { const g = DOORS[0], [, x, y, z] = g, c = V(x, y, z - 11.8); neck(k, x, 4, 7.5, 0); collar(k, g); k.chunk(c, 29, 28, 19.6, 0.9, 0.6, Y); dressBox(k, c, 29, 28, 19.6, 0, [0, 0], 'lr')
     for (const s of [-1, 1]) { for (let j = 0; j < 19; j++) k.box(x + s * 14.6, y, c.z - 9 + j, 0.6, 26, 0.5, j % 7 === 3 ? 0.55 : 0.95, Y); for (const yy of [-13.4, -4.6, 4.6, 13.4]) k.box(x + s * 14.8, y + yy, c.z, 0.8, 0.8, 19.4, 0.8, Z); for (const zz of [-6, 0, 5]) win(k, V(x + s * 14.95, y - 9 + (zz + 6) * 0.9, c.z + zz), V(s, 0, 0), 2, 1.4, 0, { up: Y }) }
     const crate = (p, w, h, d, t, a = 0) => { const u = V(Math.cos(a), 0, Math.sin(a)), n = V(-Math.sin(a), 0, Math.cos(a)); k.chunk(p, w, h, d, 0.16, t, Y, u, Y, n); for (const e of [-0.3, 0.3]) { k.slab(p.clone().addScaledVector(u, e * w), u, Y, n, 0.32, h + 0.16, d + 0.16, 0.3) } k.slab(p, u, Y, n, w + 0.1, 0.24, d + 0.1, 0.5) }
     let at = 0; for (const [px, py, pz, w, h, d] of [[-5, 2, 2, 6, 4, 6], [2.2, 1.7, 3, 6.6, 3.4, 5], [9, 2.3, 1, 5.4, 4.6, 6.6], [2, 2, -5, 8, 4, 5], [-2.6, 5.6, 1.6, 5.4, 3.2, 4.6], [3.4, 5, 1.8, 4.6, 3, 4], [9, 6, 1, 3.6, 2.8, 4], [0.6, 8.6, 1.6, 4, 2.6, 3.4]]) crate(V(x + px, y + 14.2 + py, c.z + pz), w, h, d, [0.95, 0.7, 0.85, 0.6][at++ % 4], (R() - 0.5) * 0.16)
@@ -212,10 +213,10 @@ export function makeShip() {
     truss(k, V(A.x - 0.6, A.y + 5.6, A.z), B, 2.2, 8, 0.26, 0.95); truss(k, B, C, 1.7, 8, 0.2, 0.95); k.rod(V(B.x, B.y, B.z - 1.8), V(B.x, B.y, B.z + 1.8), 1.7, 0.95, 18); k.rod(V(C.x, C.y, C.z - 1.3), V(C.x, C.y, C.z + 1.3), 1, 0.95, 14); const up = V(-66, 62, -2); k.rod(V(A.x + 1.5, A.y + 6.6, A.z), up, 0.2, 0.8, 6); k.rod(up, B, 0.2, 0.8, 6); k.rod(mix(A, B, 0.45), mix(B, C, 0.25), 0.34, 0.6, 8); k.rod(mix(A, B, 0.7), mix(B, C, 0.17), 0.2, 0.98, 8)
     for (const s of [-1, 1]) k.rod(V(C.x - 0.4, C.y, C.z + s * 0.5), V(C.x - 0.4, 28.6, C.z + s * 0.5), 0.13, 0.9, 5); k.chunk(V(C.x - 0.4, 28, C.z), 1.4, 1.8, 1.6, 0.3, 0.95); for (const s of [-1, 1]) for (const e of [-1, 1]) k.rod(V(C.x - 0.4, 27.4, C.z), V(C.x - 0.4 + s * 2.2, 24, C.z + e * 2.2), 0.1, 0.9, 4); crate(V(C.x - 0.4, 21.6, C.z), 5.2, 4.8, 5.2, 0.98)
     win(k, V(C.x - 0.4, 21.6, C.z + 2.7), Z, 2, 2, 0, { round: 1 }); win(k, V(C.x - 0.4, 21.6, C.z - 2.7), V(0, 0, -1), 2, 2, 0, { round: 1 }); win(k, V(C.x - 3.1, 21.6, C.z), V(-1, 0, 0), 2, 2, 0, { round: 1 }); blink(V(C.x, C.y + 1.6, C.z), 1.4, 0.7); blink(V(B.x, B.y + 2.3, B.z), 1.2); ladder(k, V(x + 9, y - 13, c.z - 9.9), V(x + 9, y + 13, c.z - 9.9), V(0, 0, -1))
-  } done(k)
+  } yield; done(k)
 
   // ── 2. small-model: an observatory with a bead for every right answer ──
-  let beads; k = K(); { const g = DOORS[1], [, x, y, z] = g, c = V(x, -27, 0), r = 15.4, flat = z - 2; neck(k, x, -4, -13, -2, 4.5); collar(k, g, 6)
+  yield; let beads; yield; k = K(); yield; { const g = DOORS[1], [, x, y, z] = g, c = V(x, -27, 0), r = 15.4, flat = z - 2; neck(k, x, -4, -13, -2, 4.5); collar(k, g, 6)
     { const s = new THREE.SphereGeometry(r, 56, 40), p = s.attributes.position, n = s.attributes.normal; for (let j = 0; j < p.count; j++) if (p.getZ(j) > flat - c.z) { p.setZ(j, flat - c.z); n.setXYZ(j, 0, 0, 1) } k.raw({ p: p.array, n: n.array, i: s.index.array }, new THREE.Matrix4().setPosition(c), 0.8, Y) }
     k.hoop(V(x, -27, flat), Z, Math.sqrt(r * r - flat * flat), 0.4, 0.95, 60, 8); const eq = V(0.25, 0.97, 0).normalize(); for (const [up, R1, q, t] of [[0, r + 0.1, 0.5, 0.9], [1.1, r - 0.05, 0.2, 0.5]]) { const e0 = across(eq), e1 = eq.clone().cross(e0), at = (j) => c.clone().addScaledVector(eq, up).addScaledVector(e0, Math.cos((j / 72) * TAU) * R1).addScaledVector(e1, Math.sin((j / 72) * TAU) * R1); for (let j = 0; j < 72; j++) { const a = at(j), b = at(j + 1); if (Math.max(a.z, b.z) < flat + 0.3) k.rod(a, b, q, t, 8) } } // stops short of the door
     // The slit, and the telescope that looks out of it.
@@ -225,7 +226,7 @@ export function makeShip() {
     for (let j = 0; j < 9; j++) { const a = 3.6 + j * 0.44, n = V(Math.cos(a), 0.02, Math.sin(a) * 0.98).normalize(); if (n.z < 0.5) win(k, c.clone().addScaledVector(n, r - 0.05).add(V(0, 2.6, 0)), n, 1.4, 1.4, 1, { round: 1 }) }
     const geo = new THREE.SphereGeometry(1, 6, 2, 0, TAU, 0, Math.PI / 2), u = { uBead: { value: 0 } }; beads = new THREE.InstancedMesh(geo, shipInk({ tone: 1, uniforms: u, vertexHead: 'attribute float aAt; varying float vAt;', vertexBody: 'vAt = aAt;', fragmentHead: 'varying float vAt; uniform float uBead;', fragmentBody: `float lit = smoothstep(vAt, vAt + .06, uBead); outgoingLight += ${WARM} * lit * 1.6; inkLight += lit * .7;` }), list.length); const Q = new THREE.Quaternion(), S = V(), at = new Float32Array(list.length)
     list.forEach(([p, n], j) => { const s = 0.36 + 0.12 * rnd(j * 3.1); beads.setMatrixAt(j, M.compose(p, Q.setFromUnitVectors(Y, n), S.set(s, s, s))); at[j] = rnd(j * 7.7 + 2) < 0.9067 ? 0.9 * rnd(j * 1.9) : 2 }); geo.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 1)); beads.u = u; beads.computeBoundingSphere(); group.add(beads); blink(tip.clone().add(V(0, -2, 0)), 0.8)
-  } done(k)
+  } yield; done(k)
 
   // ── 3. keywatch: an eight-sided strongroom of lockers, with its key up on the roof ──
   k = K(); { const g = DOORS[2], [, x, y, z] = g, r = 14.4, d = 20; neck(k, x, 4, 9.4, 0); collar(k, g); const back = V(x, y, z - 1.8 - d), front = V(x, y, z - 1.8), h = r * Math.tan(Math.PI / 8)
@@ -236,10 +237,10 @@ export function makeShip() {
     k.hoop(back, Z, 9, 0.7, 0.95, 48, 8); k.rod(back, V(x, y, back.z - 1.4), 7.6, 0.85, 40); k.rod(V(x, y, back.z - 1.3), V(x, y, back.z - 2.2), 1.4, 0.95, 18); for (let j = 0; j < 5; j++) { const a = (j / 5) * TAU, q = V(Math.cos(a) * 4, Math.sin(a) * 4, 0); k.rod(V(x, y, back.z - 2), V(x, y, back.z - 2).add(q), 0.28, 0.98, 8); k.ball(V(x, y, back.z - 2).add(q), 0.5, 0.95, 10) } for (let j = 0; j < 8; j++) { const a = oct[j]; win(k, V(x + Math.cos(a) * 11.6, y + Math.sin(a) * 11.6, back.z), V(0, 0, -1), 1.5, 1.5, 2, { round: 1 }) }
     const top = V(x, y + 18.6, 0); k.box(x, top.y, 0, 23, 8.6, 8, 0.5); k.box(x, top.y + 4.6, 0, 24, 0.7, 9, 0.98, X); k.box(x, top.y - 4.2, 0, 24, 0.8, 9.4, 0.9, X); for (const s of [1, -1]) for (let i = 0; i < 8; i++) { const p = V(x + (i - 3.5) * 2.85, top.y + 0.2, s * 4); if (i === 5 - (s < 0) * 3) { k.box(p.x, p.y, p.z, 2.5, 7.6, 0.2, 0.9); win(k, p.clone().add(V(0, 1.6, 0.1 * s)), V(0, 0, s), 1.6, 2.2, 2, { up: Y, bars: 1 }); win(k, p.clone().add(V(0, -1.8, 0.1 * s)), V(0, 0, s), 1.6, 1.6, 2, { up: Y }) } else locker(p, V(s, 0, 0), Y, V(0, 0, s), 2.85, 7.8, i === 2) }
     const ky = top.y + 5, kx = x - 4; k.rod(V(kx, ky, 0), V(kx, ky + 1.6, 0), 1.3, 0.95, 16); k.rod(V(kx, ky, 0), V(kx, ky + 11, 0), 0.62, 0.98, 12); k.hoop(V(kx, ky + 13.8, 0), Z, 3, 0.75, 0.98, 32, 10); k.hoop(V(kx, ky + 10.6, 0), Y, 0.8, 0.35, 0.8, 16, 6); for (const [yy, l] of [[2.6, 3.4], [4.2, 2.3], [5.8, 3.4]]) k.box(kx + l / 2, ky + yy, 0, l, 0.95, 0.8, 0.98, X); blink(V(kx, ky + 17.8, 0), 1.2, 0.35)
-  } done(k)
+  } yield; done(k)
 
   // ── 4. superintelligence: a drum with a small stage under it, set for one brain and four agents. They come later, in dress() ──
-  k = K(); { const g = DOORS[3], [, x, y, z] = g; neck(k, x, -4, -8, -2); collar(k, g, 4); drum(k, V(x, y, z - 21), V(x, y, z - 2), 13, { size: 4.4, lit: 0.2, room: 3, seg: 48 }); for (const zz of [-20.6, -14, -8]) k.hoop(V(x, y, z + zz), Z, 13.4, 0.5, 0.95, 60, 8)
+  yield; k = K(); yield; { const g = DOORS[3], [, x, y, z] = g; neck(k, x, -4, -8, -2); collar(k, g, 4); drum(k, V(x, y, z - 21), V(x, y, z - 2), 13, { size: 4.4, lit: 0.2, room: 3, seg: 48 }); for (const zz of [-20.6, -14, -8]) k.hoop(V(x, y, z + zz), Z, 13.4, 0.5, 0.95, 60, 8)
     const b = V(x, y, z - 21); for (const [q, t] of [[12.4, 0.9], [9.5, 0.35], [8.6, 0.8], [4, 0.95]]) k.rod(b, V(x, y, b.z - (12.6 - q) * 0.16 - 0.1), q, t, 40); for (let j = 0; j < 10; j++) { const a = (j / 10) * TAU; win(k, V(x + Math.cos(a) * 11, y + Math.sin(a) * 11, b.z - 0.3), V(0, 0, -1), 1.2, 1.2, 3, { round: 1 }) }
     // The stage light, looking straight down.
     k.chunk(V(x, y - 14.4, 0), 9, 4.4, 9, 1, 0.75); quilt(k, V(x, y - 14.4, 4.5), X, Y, Z, 7, 2.6, { size: 2.4, room: 3, lit: 0.3 }); quilt(k, V(x, y - 14.4, -4.5), X.clone().negate(), Y, V(0, 0, -1), 7, 2.6, { size: 2.4, room: 3, lit: 0.3 })
@@ -252,10 +253,10 @@ export function makeShip() {
     // A cup for the brain to rest in, and a mark on the deck for each agent. One of them works sitting down.
     k.spun([[4.6, 0], [4.5, 0.4], [2.6, 0.9], [2.1, 1.7], [2.8, 2.7], [4.9, 3.7]], V(x, STAGE.y, 0), Y, 0.85, 40); k.spun([[4.8, 3.7], [2.6, 2.8], [0.1, 2.4]], V(x, STAGE.y, 0), Y, 0.4, 40); k.hoop(V(x, STAGE.y + 3.7, 0), Y, 4.9, 0.26, 0.98, 44, 7); k.hoop(V(x, STAGE.y + 1.7, 0), Y, 2.15, 0.22, 0.5, 28, 6)
     for (const [, p, , up] of CREW) { k.rod(p.clone().setY(STAGE.y), p.clone().setY(STAGE.y + 0.22), 2.6, 0.62, 30); k.rod(p.clone().setY(STAGE.y + 0.2), p.clone().setY(STAGE.y + 0.3), 2.3, 1, 30); if (up) { const s = p.clone().add(V(0, 0, -0.4)); k.rod(s.clone().setY(STAGE.y + 0.3), s.clone().setY(p.y + 0.2), 0.7, 0.55, 14); k.rod(s.clone().setY(p.y - 0.25), s.clone().setY(p.y + 0.3), 1.35, 0.9, 22) } }
-  } done(k)
+  } yield; done(k)
 
   // ── 5. no-heat: a flat with a radiator the size of a bus on its roof, stone cold ──
-  k = K(); { const g = DOORS[4], [, x, y, z] = g, c = V(x, y, z - 11.8), top = y + 13.9; neck(k, x, 4, 8, 0); collar(k, g); k.chunk(c, 28.6, 27.6, 19.6, 0.7, 0.6, X); dressBox(k, c, 28.6, 27.6, 19.6, 4, [0, 0])
+  yield; k = K(); yield; { const g = DOORS[4], [, x, y, z] = g, c = V(x, y, z - 11.8), top = y + 13.9; neck(k, x, 4, 8, 0); collar(k, g); k.chunk(c, 28.6, 27.6, 19.6, 0.7, 0.6, X); dressBox(k, c, 28.6, 27.6, 19.6, 4, [0, 0])
     // Nine sections of cast iron, each two fat pipes and the lumps that join them.
     const lo = top + 2.4, hi = top + 14.4, L = hi - lo, pipe = [[0.7, 0], [1.26, 0.6], [1.31, 1.5], [1, 2.4], [0.95, L / 2], [1, L - 2.4], [1.31, L - 1.5], [1.26, L - 0.6], [0.7, L]]
     for (let j = 0; j < 9; j++) { const px = x + (j - 4) * 2.62; for (const e of [-1, 1]) { k.spun(pipe, V(px, lo, e * 2.1), Y, 0.96, 16); for (const q of [0.3, 0.7]) k.hoop(V(px, lerp(lo, hi, q), e * 2.1), Y, 0.96, 0.13, 0.6, 12, 4) } for (const [yy, s] of [[hi - 0.5, 0.95], [lo + 0.6, 0.9]]) k.ball(V(px, yy, 0), 1.3, s, 16, V(1, 1, 2.6), Z); k.ball(V(px, (lo + hi) / 2, 0), 0.8, 0.7, 12, V(0.7, 1.4, 1.9), Z); if (j % 4 === 0) for (const e of [-1, 1]) { k.rod(V(px, lo + 0.8, e * 2.3), V(px, top + 0.6, e * 3), 0.85, 0.9, 12, 0.5); k.rod(V(px, top, e * 3.1), V(px, top + 0.7, e * 3.1), 1, 0.95, 14, 0.8) } }
@@ -268,10 +269,10 @@ export function makeShip() {
     for (const e of [-1, 1]) { row(V(x - 11.2, hi - 0.9, e * 3.25), V(x + 11.2, hi - 0.9, e * 3.25), 26, 5.6, 0.36); row(V(x - 11.2, lo + 0.5, e * 2.6), V(x + 11.2, lo + 0.5, e * 2.6), 20, 2, 0.26) }
     const ring = (p) => Math.max(0.9, 13.6 - Math.sqrt(Math.max(0, 185 - (p.x - x) ** 2))), f = c.z + 10.3, h = c.z - 10.3; row(V(x - 14, top - 0.1, f), V(x + 14, top - 0.1, f), 30, 6.5, 0.4, ring); row(V(x - 14, top - 0.1, h), V(x + 14, top - 0.1, h), 24, 7, 0.42); for (const e of [-1, 1]) row(V(x + e * 14.8, top - 0.1, h), V(x + e * 14.8, top - 0.1, f), 17, 6, 0.4)
     const lip = V(1.5, 0.55, 1); for (const zz of [f - 0.4, h + 0.4]) crust(V(x - 13.8, top + 0.1, zz), V(x + 13.8, top + 0.1, zz), 17, 0.85, lip); for (const e of [-1, 1]) crust(V(x + e * 14.2, top + 0.1, h + 1.6), V(x + e * 14.2, top + 0.1, f - 1.6), 11, 0.85, V(1, 0.55, 1.5)); row(V(x + 12.2, lo + 0.8, 0), V(vx, lo + 0.8, 0), 4, 3, 0.26); crust(V(vx - 0.4, lo + 2.1, 0), V(vx + 0.4, lo + 2.1, 0), 2, 0.7, lip)
-  } done(k)
+  } yield; done(k)
 
   // ── 6. hold: four crates slung on one line, one for each smaller thing, and an empty hook for the next ──
-  k = K(); { const g = DOORS[5], [, x, y, z] = g, c = V(x, y, z - 11.4); neck(k, x, -4, -9, 0); collar(k, g); k.chunk(c, 26.8, 26.8, 19, 3.6, 0.7, Y); dressBox(k, c, 24, 24, 19, 5, [0, 0], 'rltb'); for (const [n, u, v] of [[V(1, 0, 0), V(0, 0, -1), Y], [V(-1, 0, 0), Z, Y], [Y, X, V(0, 0, -1)], [V(0, -1, 0), X, Z]]) quilt(k, c.clone().addScaledVector(n, 13.4), u, v, n, n.x ? 11 : 18, n.x ? 18 : 11, { room: 5, lit: 0.24, size: 3.6 })
+  yield; k = K(); yield; { const g = DOORS[5], [, x, y, z] = g, c = V(x, y, z - 11.4); neck(k, x, -4, -9, 0); collar(k, g); k.chunk(c, 26.8, 26.8, 19, 3.6, 0.7, Y); dressBox(k, c, 24, 24, 19, 5, [0, 0], 'rltb'); for (const [n, u, v] of [[V(1, 0, 0), V(0, 0, -1), Y], [V(-1, 0, 0), Z, Y], [Y, X, V(0, 0, -1)], [V(0, -1, 0), X, Z]]) quilt(k, c.clone().addScaledVector(n, 13.4), u, v, n, n.x ? 11 : 18, n.x ? 18 : 11, { room: 5, lit: 0.24, size: 3.6 })
     // The winch it all hangs from.
     for (const e of [-1, 1]) k.chunk(V(x + e * 3.6, y - 14.9, 0), 1.2, 3.6, 4.6, 0.4, 0.95); k.rod(V(x - 3.2, y - 15.5, 0), V(x + 3.2, y - 15.5, 0), 1.25, 0.6, 20); for (let j = 0; j < 9; j++) k.hoop(V(x + (j - 4) * 0.62, y - 15.5, 0), X, 1.3, 0.2, j % 2 ? 0.9 : 0.5, 20, 5); k.rod(V(x + 4, y - 15.5, 0), V(x + 5.6, y - 15.5, 0), 1, 0.85, 14)
     let from = V(x, y - 16.6, 0); const shackle = (p) => { k.hoop(p, Z, 0.62, 0.2, 0.98, 16, 6); k.rod(p.clone().add(V(0, 0.5, 0)), p.clone().add(V(0, 1.1, 0)), 0.34, 0.9, 8) }
@@ -280,41 +281,41 @@ export function makeShip() {
       k.slab(at(0, 0.5, 0), u, Y, n, w * 0.96, 0.24, d * 0.96, 0.85, u); k.slab(at(0, -0.5, 0), u, Y, n, w * 0.96, 0.24, d * 0.96, 0.7, u); for (const b of [-0.3, 0.3]) for (const e of [-1, 1]) k.slab(at(b, e * 0.52, 0), u, Y, n, 0.5, 0.26, d + 0.5, 0.3); for (const e of [-1, 1]) win(k, p.clone().addScaledVector(n, e * (d / 2 + 0.36)), n.clone().multiplyScalar(e), h * 0.46, h * 0.46, 5, { round: 1, frame: 0.98 }); from = V(x, p.y - h / 2, 0); k.rod(from, from.clone().add(V(0, -0.5, 0)), 0.5, 0.95, 10) }
     // The empty hook: a pulley block, then a fat curl of iron with a sharp end.
     const b = V(x, HOOK, 0); k.rod(from, b, 0.2, 0.95, 6); k.chunk(b, 2.8, 2.6, 1.7, 0.45, 0.95); k.rod(b.clone().add(V(0, 0, -1.05)), b.clone().add(V(0, 0, 1.05)), 0.8, 0.5, 18); k.rod(b.clone().add(V(0, -1.2, 0)), b.clone().add(V(0, -2.4, 0)), 0.42, 0.9, 12); const o = b.clone().add(V(0, -4.5, 0)), bend = Array.from({ length: 15 }, (_, j) => { const a = 1.57 - (j / 14) * 4.5, q = 2 + 0.12 * Math.sin(j); return [o.clone().add(V(Math.cos(a) * q, Math.sin(a) * q, 0)), 0.52 + 0.2 * Math.sin((j / 14) * 3) - (j > 11 ? (j - 11) * 0.16 : 0)] }); for (let j = 0; j < 14; j++) { k.rod(bend[j][0], bend[j + 1][0], bend[j][1], 0.98, 12, bend[j + 1][1]); k.ball(bend[j][0], bend[j][1], 0.98, 12) } blink(o.clone().add(V(0, -3.4, 0)), 1.2, 0.6)
-  } done(k)
+  } yield; done(k)
 
   // ── Engines: one good one, and three that were going cheap ──
-  seed = 10055; k = K(); { k.spun([[5.4, 0], [8.2, 3.5], [8.6, 5]], V(64, 0, 0), X, 0.8, 24); drum(k, V(69, 0, 0), V(74, 0, 0), 8.2, { size: 4, lit: 0.05, seg: 36 }); k.hoop(V(69, 0, 0), X, 8.6, 0.5, 0.95, 44, 8); k.hoop(V(74, 0, 0), X, 8.5, 0.6, 0.95, 44, 8); k.rod(V(74, 0, 0), V(75, 0, 0), 8, 0.4, 36)
+  yield; seed = 10055; yield; k = K(); yield; { k.spun([[5.4, 0], [8.2, 3.5], [8.6, 5]], V(64, 0, 0), X, 0.8, 24); drum(k, V(69, 0, 0), V(74, 0, 0), 8.2, { size: 4, lit: 0.05, seg: 36 }); k.hoop(V(69, 0, 0), X, 8.6, 0.5, 0.95, 44, 8); k.hoop(V(74, 0, 0), X, 8.5, 0.6, 0.95, 44, 8); k.rod(V(74, 0, 0), V(75, 0, 0), 8, 0.4, 36)
     for (const [a, r, t, x] of [[0.35, 4.8, 0.95, 66], [2.5, 4.2, 0.7, 67], [4.4, 5, 0.86, 66.5]]) { const p = V(x, Math.sin(a) * 9.4, Math.cos(a) * 9.4); k.ball(p, r, t, 28, undefined, X); k.hoop(p, X, r + 0.05, 0.25, 0.4, 36, 6); k.hoop(p, V(0, Math.cos(a), -Math.sin(a)), r + 0.05, 0.25, 0.5, 36, 6); for (const e of [-1, 1]) k.rod(p.clone().add(V(e * r * 0.7, 0, 0)), V(x + e * 4, p.y * 0.55, p.z * 0.55), 0.35, 0.9, 7); k.cable([p.clone().add(V(r * 0.9, 0, 0)), V(x + r + 2.6, p.y * 0.95, p.z * 0.95), V(75, p.y * 0.6, p.z * 0.6)], 0.4, 0.8, 9) }
     const bell = (y, z, r, L, x0 = 75, t = 0.85) => { const f = [[0.34, 0], [0.24, 0.16], [0.3, 0.28], [0.52, 0.5], [0.74, 0.72], [0.9, 0.88], [1, 1]].map(([a, h]) => [a * r, h * L]), o = V(x0, y, z); k.spun(f, o, X, t, 40); k.spun(f.map(([a, h]) => [a * 0.94, h]).reverse(), o, X, 0.3, 40); k.hoop(V(x0 + L, y, z), X, r, 0.1 + r * 0.035, 0.98, 44, 7); for (let j = 2; j < 6; j++) k.hoop(V(x0 + f[j][1], y, z), X, f[j][0] + 0.06, 0.05 + r * 0.022, j % 2 ? 0.95 : 0.55, 40, 6); k.rod(V(x0 - 1.4, y, z), V(x0 + 0.6, y, z), r * 0.5, 0.7, 18); k.rod(V(x0 + L * 0.2, y, z), V(x0 + L * 0.24, y, z), r * 0.24, 0.95, 16); for (let j = 0; j < 5; j++) { const a = (j / 5) * TAU + 0.3, q = (s) => V(0, Math.cos(a) * s, Math.sin(a) * s); k.cable([V(x0 - 0.5, y, z).add(q(r * 0.55)), V(x0 + L * 0.2, y, z).add(q(r * 0.62)), V(x0 + L * 0.5, y, z).add(q(r * 0.56))], 0.08 + r * 0.025, 0.7, 6) } }
     bell(0, 0, 7.4, 17, 75, 0.95); bell(8.8, 4.6, 3.7, 9, 74, 0.8); bell(-8.6, 5, 3.4, 11, 73, 0.65); bell(2, -10.4, 4, 9.5, 74, 0.9); bell(-9, -4.6, 2.4, 6, 74, 0.98); blink(V(75, 9.6, -3), 1); k.box(71, 8.6, -3, 6, 1.4, 3, 0.7)
     truss(k, V(62, 5, -5), V(64.5, 11, -5), 3, 2, 0.3); truss(k, V(71, -7, -5), V(73.8, -10, -5), 3, 1, 0.3)
-  } done(k)
+  } yield; done(k)
 
   // ── Tail fins and the long panel on the far side ──
-  k = K(); { const fin = ({ a, b, u, v, n, w }, rows, start, gone, old) => { const L = a.distanceTo(b), at = (s, t, q = 0) => a.clone().addScaledVector(u, s).addScaledVector(v, t).addScaledVector(n, q); truss(k, a, b, 1.5, Math.round(L / 3.4), 0.2, 0.95); const l = (L - start) / rows
+  yield; k = K(); { const fin = ({ a, b, u, v, n, w }, rows, start, gone, old) => { const L = a.distanceTo(b), at = (s, t, q = 0) => a.clone().addScaledVector(u, s).addScaledVector(v, t).addScaledVector(n, q); truss(k, a, b, 1.5, Math.round(L / 3.4), 0.2, 0.95); const l = (L - start) / rows
       for (let j = 0; j < rows; j++) for (const s of [-1, 1]) { const id = j * 2 + (s > 0), pw = w - 1.4, c = at(start + l * (j + 0.5), s * (1.2 + pw / 2)), odd = R(); k.rod(at(start + l * (j + 0.5), 0), at(start + l * (j + 0.5), s * 1.4), 0.3, 0.95, 6); if (gone.includes(id)) { for (const e of [-1, 1]) k.rod(at(start + l * (j + 0.5 + e * 0.44), s * 1), at(start + l * (j + 0.5 + e * 0.44), s * (1.2 + pw)), 0.14, 0.95, 5); k.rod(at(start + l * (j + 0.06), s * 1.2), at(start + l * (j + 0.94), s * (1.2 + pw)), 0.1, 0.8, 4); continue }
         const tilt = (odd - 0.5) * 0.14, nn = n.clone().applyAxisAngle(u, tilt), vv = nn.clone().cross(u); k.slab(c, u, vv, nn, l * 0.94, pw, 0.24, odd > 0.8 ? 0.7 : 0.98, u); const A = old ? 3 : 4, B = old ? 2 : 3; for (const f of [1, -1]) for (let p = 0; p < A; p++) for (let q = 0; q < B; q++) k.slab(c.clone().addScaledVector(u, ((p + 0.5) / A - 0.5) * l * 0.88).addScaledVector(vv, ((q + 0.5) / B - 0.5) * pw * 0.94).addScaledVector(nn, f * 0.16), u, vv, nn, (l * 0.88) / A - 0.22, (pw * 0.94) / B - 0.22, 0.14, R() < 0.06 ? 0.85 : odd > 0.8 ? 0.5 : 0.3 + R() * 0.1, u) } k.ball(b, 0.9, 0.95, 14); blink(b.clone().addScaledVector(u, 1.2), 1.4, 0.4) }
     fin(FIN_UP, 7, 5, [11], 0); fin(FIN_LOW, 5, 5, [4, 9], 1); fin(FIN_BACK, 6, 4, [3], 0)
     // Rigging, with a string of bulbs that wake like the windows do.
     const line = (a, b, sag, n, lit = 1) => { const m = mix(a, b, 0.5).add(V(0, -sag, 0)), c = new THREE.QuadraticBezierCurve3(a, m.clone().multiplyScalar(2).sub(mix(a, b, 0.5)), b), P = c.getPoints(24); for (let j = 0; j < 24; j++) k.rod(P[j], P[j + 1], 0.12, 0.95, 4); if (lit) for (let j = 1; j < n; j++) { const p = c.getPoint(j / n); let room = 0, best = 1e9; DOORS.forEach((d, i) => { const e = Math.hypot(d[1] - p.x, d[2] - p.y); if (e < best) { best = e; room = i } }); k.rod(p, p.clone().add(V(0, -0.6, 0)), 0.16, 0.6, 6); wins.push({ p: p.clone().add(V(0, -1, 0)), u: X, v: Y, n: Z, w: 0.95, h: 0.95, room, round: 1, bulb: 1 }) } }
     line(V(11, 55, -4), JIB[1], 5, 26); line(V(11, 55, -4), FIN_UP.b, 7, 26); line(V(53, HOOK, 0), FIN_LOW.b, 3, 12); line(V(-9.5, -8, -5), V(-37, -40, 2), 0, 1, 0); line(V(11, 40, -6), V(-13, 4, -57), 6, 16); line(JIB[1], V(-73, 8, -2), 0, 1, 0)
-  } done(k)
+  } yield; done(k)
 
   // ── Moving parts: the dish and the radiator ──
-  const local = shipInk({ vertexHead: HEAD, vertexBody: BODY, fragmentHead: FRAG, fragmentBody: 'inkToneV = vTone;' }), dish = new THREE.Group(), cool = new THREE.Group(); group.add(dish, cool)
+  yield; const local = shipInk({ vertexHead: HEAD, vertexBody: BODY, fragmentHead: FRAG, fragmentBody: 'inkToneV = vTone;' }), dish = new THREE.Group(), cool = new THREE.Group(); group.add(dish, cool)
   k = K(); { const f = V(0, 0.5, 0.87).normalize(), R1 = 9.6, bowl = Array.from({ length: 9 }, (_, j) => [Math.max(0.05, (j / 8) * R1), (j / 8) ** 2 * 3.4]), o = V(0, 6.6, 0).addScaledVector(f, 1.2), rim = o.clone().addScaledVector(f, 3.4), tip = o.clone().addScaledVector(f, 9); k.spun(bowl.map(([r, h]) => [r, h]), o, f, 0.7, 44); k.spun(bowl.map(([r, h]) => [r, h + 0.14]).reverse(), o, f, 0.98, 44); k.hoop(rim, f, R1, 0.26, 0.98, 60, 7); k.hoop(o.clone().addScaledVector(f, 1), f, R1 * 0.52, 0.12, 0.4, 40, 5)
     const s = across(f); for (let j = 0; j < 12; j++) { const q = s.clone().applyAxisAngle(f, (j / 12) * TAU); k.rod(o.clone().addScaledVector(f, -0.6).addScaledVector(q, 1.5), rim.clone().addScaledVector(q, R1 - 0.2).addScaledVector(f, -0.3), 0.13, 0.9, 5); k.rod(o.clone().addScaledVector(f, 0.3), rim.clone().addScaledVector(q, R1).addScaledVector(f, 0.02), 0.05, 0.4, 4); if (j % 4 === 0) k.rod(o.clone().addScaledVector(f, 2.2).addScaledVector(q, 7.4), tip, 0.13, 0.95, 5) } k.rod(tip.clone().addScaledVector(f, -1), tip.clone().addScaledVector(f, 0.8), 0.8, 0.95, 14, 0.5); k.rod(V(0, 0, 0), V(0, 3, 0), 1.3, 0.9, 14); k.rod(V(0, 2.6, 0), o, 1, 0.8, 12); k.rod(V(-2.2, 4, 0), V(2.2, 4, 0), 0.9, 0.95, 14); k.box(0, 3.6, -2.2, 2.4, 1.8, 3.2, 0.7) } dish.add(k.mesh(local, false)); dish.position.set(11, 57.4, -4)
   k = K(); { k.rod(V(0, 0, 0), V(0, -30, 0), 0.5, 0.95, 10); for (const s of [-1, 1]) { for (let j = 0; j < 5; j++) if (!(s > 0 && j === 3)) { const y = -3.4 - j * 5.6; k.box(s * 2.7, y, 0, 3.9, 5, 0.3, 0.98, X); for (let i = 0; i < 6; i++) k.box(s * 2.7, y - 2 + i * 0.8, 0, 3.6, 0.2, 0.7, 0.55, X); k.rod(V(0, y, 0), V(s * 1, y, 0), 0.24, 0.8, 6) } k.rod(V(s * 4.75, -0.6, 0), V(s * 4.75, -29, 0), 0.2, 0.9, 7) } k.rod(V(-4.75, -29, 0), V(4.75, -29, 0), 0.2, 0.9, 7); k.rod(V(-4.75, -0.6, 0), V(4.75, -0.6, 0), 0.2, 0.9, 7) } cool.add(k.mesh(local, false)); cool.position.set(-9.5, -9, -5)
 
   // ── Doors. The ring and its turning blocks are baked down to one mesh each ──
-  const gates = DOORS.map(([id, x, y, z]) => {
+  yield; const gates = DOORS.map(([id, x, y, z]) => {
     const gate = makeGate(2), glow = { value: 0 }, mat = shipInk({ vertexHead: HEAD, vertexBody: BODY, uniforms: { uLit: glow }, fragmentHead: FRAG + 'uniform float uLit;', fragmentBody: `inkToneV = vTone; outgoingLight += ${WARM} * uLit * .45; inkLight += uLit * .2;` })
     const bake = (o, but) => { const q = new Kit(), old = o.children.filter((c) => c.isMesh && c !== but); for (const c of old) { c.updateMatrix(); const g = c.geometry, u = c.material.userData.u; q.raw({ p: g.attributes.position.array, n: g.attributes.normal.array, i: g.index.array }, c.matrix, u.uTone.value, Z); o.remove(c); g.dispose(); c.material.dispose() } o.add(q.mesh(mat, false)) }
     bake(gate.group, gate.pane); bake(gate.spin); gate.id = id; gate.lit = glow; gate.group.position.set(x, y, z); group.add(gate.group); return gate
   })
 
   // ── Windows: one mesh for the glass, one for the glow round the lit ones ──
-  const N = wins.length, quad = new THREE.PlaneGeometry(1, 1), mk = () => { const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = N; return g }, attr = (n, f) => { const a = new Float32Array(N * n); wins.forEach((w, j) => a.set(f(w, j), j * n)); return new THREE.InstancedBufferAttribute(a, n) }
+  yield; const N = wins.length, quad = new THREE.PlaneGeometry(1, 1), mk = () => { const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = N; return g }, attr = (n, f) => { const a = new Float32Array(N * n); wins.forEach((w, j) => a.set(f(w, j), j * n)); return new THREE.InstancedBufferAttribute(a, n) }
   const aP = attr(3, (w) => w.p.toArray()), aU = attr(3, (w) => w.u.clone().multiplyScalar(w.w).toArray()), aV = attr(3, (w) => w.v.clone().multiplyScalar(w.h).toArray()), aK = attr(4, (w, j) => [w.round ? 1 : 0, w.bars || 0, rnd(j * 5.3), w.bulb ? 1 : 0]), aOn = attr(1, () => [0]); aOn.setUsage(THREE.DynamicDrawUsage)
   const lampC = new THREE.Color(LAMP), sphere = new THREE.Sphere(V(), 130), glassG = mk(), haloG = mk(); for (const g of [glassG, haloG]) { g.setAttribute('aP', aP); g.setAttribute('aU', aU); g.setAttribute('aV', aV); g.setAttribute('aK', aK); g.setAttribute('aOn', aOn); g.boundingSphere = sphere }
   const glass = new THREE.Mesh(glassG, new THREE.ShaderMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, uniforms: { uLamp: { value: lampC } }, vertexShader: `attribute vec3 aP, aU, aV; attribute vec4 aK; attribute float aOn; varying vec2 v, vS; varying vec4 vK; varying float vOn;

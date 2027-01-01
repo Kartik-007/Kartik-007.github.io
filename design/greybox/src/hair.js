@@ -58,30 +58,30 @@ class Locks {
 
 const CROWN = V(0.1, 0.84, 0.52).normalize()
 /** Calls f(direction, number, random) for roots spread evenly over the scalp. */
-const spread = (n, seed, f) => { for (let i = 0; i < n; i++) { const y = 1 - ((i + 0.5) / n) * 1.8, r = sqrt(1 - y * y), a = i * 2.39996 + seed, d = V(cos(a) * r, y, sin(a) * r); if (hairy(d.x, d.y, d.z) && !(abs(d.x) > 0.74 && abs(d.y) < 0.46 && abs(d.z) < 0.52)) f(d, i, (k) => rnd(i * 5.17 + k * 2.9 + seed)) } }
+const spread = function* (n, seed, f) { for (let i = 0; i < n; i++) { const y = 1 - ((i + 0.5) / n) * 1.8, r = sqrt(1 - y * y), a = i * 2.39996 + seed, d = V(cos(a) * r, y, sin(a) * r); if (hairy(d.x, d.y, d.z) && !(abs(d.x) > 0.74 && abs(d.y) < 0.46 && abs(d.z) < 0.52)) { f(d, i, (k) => rnd(i * 5.17 + k * 2.9 + seed)); if (i % 8 === 0) yield } } }
 /** A slow wander over the head, -1 to 1, so that neighbouring locks go the same way. */
 const wander = (d, k = 0) => sin(d.x * 3.1 + d.z * 2.3 + k) * 0.6 + sin(d.y * 4.3 - d.z * 3.7 + d.x * 1.9 + k * 2.1) * 0.4
 
-const curls = (H) => {
+function* curls(H) {
   const fall = (turn, down = 0.45) => (p, l, to) => { const s = sin(turn), c = cos(turn); A.copy(p).sub(C).divide(R).normalize(); to.copy(A).addScaledVector(CROWN, -1).normalize(); to.y -= down + l * 0.5; to.addScaledVector(A, -to.dot(A)).normalize(); Bq.crossVectors(A, to); const m = 1 - l * 0.6; to.multiplyScalar(lerp(1, c, m)).addScaledVector(Bq, s * m) }
-  spread(76, 1, (d, i, j) => H.add(d, { flow: fall(wander(d) * 1.2 + j(1) - 0.5), L: lerp(0.07, 0.1, j(2)), up: lerp(0.012, 0.02, j(3)), w: lerp(0.026, 0.036, j(4)), turns: 0.8, phase: j(5) * TAU, amp: 0.008, nu: 14, dark: 0.45, shine: 0.25, root: 0.8 }))
+  yield* spread(76, 1, (d, i, j) => H.add(d, { flow: fall(wander(d) * 1.2 + j(1) - 0.5), L: lerp(0.07, 0.1, j(2)), up: lerp(0.012, 0.02, j(3)), w: lerp(0.026, 0.036, j(4)), turns: 0.8, phase: j(5) * TAU, amp: 0.008, nu: 14, dark: 0.45, shine: 0.25, root: 0.8 }))
   // A curl is one broad ribbon and two thin ones that part from it. Neighbours coil the same way at nearly the same moment, so they nest instead of tangling.
   const coil = (d, j) => ({ turns: (wander(d, 4) > 0 ? 1 : -1) * lerp(0.85, 1.35, j(5)), phase: 2.2 + wander(d, 1) * 2.4 + (j(7) - 0.5) * 1.6 })
   const add = (d, o, j) => { H.add(d, o); for (const k of [0, 1]) H.add(d, { ...o, w: o.w * lerp(0.3, 0.5, j(14 + k)), phase: o.phase + (k ? -0.5 : 0.45), side: (k ? -1 : 1) * lerp(0.003, 0.014, j(9 + k)), up: o.up + 0.004 * (1 - k), L: o.L * lerp(0.85, 1.12, j(11 + k)), nu: 17, na: 4 }) }
-  spread(132, 2, (d, i, j) => add(d, { ...coil(d, j), flow: fall(wander(d) * 1.1 + (j(1) - 0.5) * 0.5), L: lerp(0.072, 0.105, j(2)) * (d.y < -0.1 ? 0.8 : d.z < -0.35 && d.y < 0.72 ? 0.62 : 1), up: lerp(0.02, 0.034, j(3)) + max(0, d.y) * 0.008, w: lerp(0.017, 0.028, j(6)), amp: lerp(0.01, 0.016, j(8)), rise: 0.8 }, j))
+  yield* spread(132, 2, (d, i, j) => add(d, { ...coil(d, j), flow: fall(wander(d) * 1.1 + (j(1) - 0.5) * 0.5), L: lerp(0.072, 0.105, j(2)) * (d.y < -0.1 ? 0.8 : d.z < -0.35 && d.y < 0.72 ? 0.62 : 1), up: lerp(0.02, 0.034, j(3)) + max(0, d.y) * 0.008, w: lerp(0.017, 0.028, j(6)), amp: lerp(0.01, 0.016, j(8)), rise: 0.8 }, j))
   for (let i = 0; i < 20; i++) { // the fringe
     const j = (k) => rnd(i * 3.3 + k * 7.7 + 50), x = (((i * 0.618) % 1) - 0.5) * 1.5, y = lerp(0.68, 0.88, j(1)), d = V(x, y, -sqrt(max(0.05, 1 - x * x - y * y))).normalize()
     add(d, { ...coil(d, j), flow: (p, l, to) => to.set(0.35 + (j(11) - 0.5) * 0.5 + x * 0.5, -1, -0.5 * (1 - l)), L: lerp(0.055, 0.076, j(2)) * (1 - 0.25 * abs(x)), up: lerp(0.014, 0.03, j(3)), w: lerp(0.013, 0.023, j(5)), amp: lerp(0.011, 0.015, j(8)), rise: 0.8, shine: 0.85 }, j)
   }
-  strays(H, 70, (d, j) => ({ flow: fall((j(1) - 0.5) * 3), L: lerp(0.06, 0.1, j(2)), turns: (j(3) - 0.5) * 3, amp: 0.013, up: lerp(0.034, 0.048, j(4)) }))
+  yield* strays(H, 70, (d, j) => ({ flow: fall((j(1) - 0.5) * 3), L: lerp(0.06, 0.1, j(2)), turns: (j(3) - 0.5) * 3, amp: 0.013, up: lerp(0.034, 0.048, j(4)) }))
 }
 
 const PART = 0.42 // where the parting runs, on his right
-const waves = (H) => {
+function* waves(H) {
   const sweep = (turn) => (p, l, to) => { A.copy(p).sub(C).divide(R).normalize(); const s = clamp((A.x - PART) / 0.08, -1, 1), side = ss(0.45, 0.95, abs(A.x)), back = ss(-0.1, 0.75, A.z); to.set(s * lerp(1, 0.3, back) + turn * 0.4 * back, -0.15 - side * 0.9 - back * 1.1, lerp(0.5, 0.25, back) + turn * 0.6) }
   const o = (d, j) => ({ flow: sweep(wander(d) * 0.3 + (j(1) - 0.5) * 0.3), turns: lerp(0.9, 1.4, j(12)), phase: 1 + wander(d, 2) * 2 + d.y * 2 + j(13) * 1.5, amp: lerp(0.005, 0.009, j(5)), rise: 0.5, rollBy: 0.3, quick: 0.2 }), size = (d) => lerp(0.42, 1, ss(-0.5, 0.45, d.y)) * lerp(1, 0.6, ss(0.5, 0.8, abs(d.x)) * ss(0.3, -0.1, d.z))
-  spread(90, 1, (d, i, j) => H.add(d, { ...o(d, j), L: lerp(0.09, 0.12, j(2)) * size(d), up: lerp(0.012, 0.02, j(3)), w: lerp(0.028, 0.038, j(4)), nu: 16, dark: 0.45, shine: 0.25, root: 0.9 }))
-  spread(110, 2, (d, i, j) => {
+  yield* spread(90, 1, (d, i, j) => H.add(d, { ...o(d, j), L: lerp(0.09, 0.12, j(2)) * size(d), up: lerp(0.012, 0.02, j(3)), w: lerp(0.028, 0.038, j(4)), nu: 16, dark: 0.45, shine: 0.25, root: 0.9 }))
+  yield* spread(110, 2, (d, i, j) => {
     const q = { ...o(d, j), L: lerp(0.1, 0.15, j(2)) * size(d), up: lerp(0.022, 0.032, j(3)) + (d.z > 0.1 ? 0.004 : 0.014) * max(0, d.y), w: lerp(0.018, 0.029, j(4)), nu: 22, root: 0.8 }
     H.add(d, q); H.add(d, { ...q, w: q.w * 0.42, side: (j(9) - 0.5) * 0.03, up: q.up + 0.004, L: q.L * lerp(0.85, 1.1, j(10)), nu: 16, na: 4 })
   })
@@ -89,13 +89,13 @@ const waves = (H) => {
     const j = (k) => rnd(i * 3.3 + k * 7.7 + 50), s = i % 5 ? -1 : 1, x = PART + s * lerp(0.02, s > 0 ? 0.2 : 0.75, j(1) ** 1.4), y = lerp(0.6, 0.8, j(2)), d = V(x, y, -sqrt(max(0.05, 1 - x * x - y * y))).normalize()
     H.add(d, { flow: (p, l, to) => to.set(s, 0.35 - l * 1.7, -0.5 * (1 - l) + l * 0.6), L: lerp(0.085, 0.13, j(3)) * (s > 0 ? 0.5 : 1), up: lerp(0.022, 0.044, j(4)) * (s > 0 ? 0.6 : 1), w: lerp(0.014, 0.027, j(5)), turns: s > 0 ? 0.5 : 1.1, phase: 1 + d.x * 2 + j(6) * 1.5, amp: s > 0 ? 0.004 : 0.007, rise: 0.6, rollBy: 0.3, quick: 0.25, nu: 22, root: 0.8 })
   }
-  strays(H, 60, (d, j) => ({ ...o(d, j), L: lerp(0.08, 0.13, j(2)) * size(d), phase: j(6) * TAU, amp: 0.011, up: lerp(0.034, 0.044, j(4)) }))
+  yield* strays(H, 60, (d, j) => ({ ...o(d, j), L: lerp(0.08, 0.13, j(2)) * size(d), phase: j(6) * TAU, amp: 0.011, up: lerp(0.034, 0.044, j(4)) }))
 }
 /** Loose single hairs that break the outline. */
 const strays = (H, n, f) => spread(n, 5, (d, i, j) => H.add(d, { ...f(d, j), w: 0.0022, thick: 1, nu: 14, na: 3, root: 1, tip: 0.5 }))
 
 /** All of his hair as one shape. */
-export const makeHair = (style = HAIR) => { const H = new Locks(); (style === 'b' ? waves : curls)(H); return H }
+export function* hairParts(style = HAIR) { const H = new Locks(); yield* (style === 'b' ? waves : curls)(H); return H }
 
 /** GLSL: draws a pixel of hair. f: what Locks gives. l: light on it. Lines run along the strands and swell into solid black in the depths; where the light catches a lock the paper shows between them. */
 export const HAIR_GLSL = /* glsl */ `

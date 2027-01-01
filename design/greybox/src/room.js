@@ -3,7 +3,7 @@
 // Room coordinates: floor y = 0, window wall z = -2, back wall z = 3.4, window to the right of the desk.
 import * as THREE from 'three'
 import { inkMaterial, starPoints, visitorLight, LAMP } from './ink.js'
-import { clamp, lerp, ss, rnd, TAU } from './util.js'
+import { clamp, lerp, ss, rnd, TAU, finish } from './util.js'
 
 const X0 = -2.4, X1 = 2.6, Z0 = -2, Z1 = 3.4, H = 2.7
 const WIN = { x0: 0.1, x1: 2.2, y0: 0.9, y1: 2.45 }
@@ -173,7 +173,8 @@ function quickRaycast(mesh, ok) {
  * lamp.set goes a little past 1, up to 1.5. While shell.visible is true the moon is out: light the outside with your own key.
  * Lights are never switched off, only turned down to 0, so nothing recompiles in the middle of a shot.
  */
-export function makeRoom({ reads = [] } = {}) {
+export const makeRoom = (o) => finish(roomParts(o))
+export function* roomParts({ reads = [] } = {}) {
   const group = new THREE.Group(), B = makeBaker(), { put, mirrored } = B; group.name = 'room'
   const IN = { back: BACK, win: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] }
 
@@ -182,11 +183,11 @@ export function makeRoom({ reads = [] } = {}) {
   const plane = (zone, w, h, at, rot, tone, dir) => { const g = new THREE.BufferGeometry(), a = w / 2, b = h / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-a, -b, 0, 3 * a, -b, 0, -a, 3 * b, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); put(zone, 'wood', g, at, { rot, tone: -tone, dir, cast: false }) }
   plane('wall', W, H, [cx, H / 2, Z0], [0, 0, 0], wallT, [0.5, 1, 0]); plane('room', D, H, [X0, H / 2, cz], [0, Math.PI / 2, 0], wallT, [0.5, 1, 0]); plane('room', D, H, [X1, H / 2, cz], [0, -Math.PI / 2, 0], wallT, [-0.5, 1, 0]); plane('room', W, H, [cx, H / 2, Z1], [0, Math.PI, 0], wallT, [0.5, 1, 0]); plane('room', W, D, [cx, H, cz], [Math.PI / 2, 0, 0], 0.8, [1, 0.3, 0])
   // floorboards with real gaps between them
-  for (let i = 0, x = X0; x < X1 - 0.01; i++, x += 0.125) for (let z = Z0 - rnd(i) * 1.1, k = 0; z < Z1; k++) {
+  yield; for (let i = 0, x = X0; x < X1 - 0.01; i++, x += 0.125) for (let z = Z0 - rnd(i) * 1.1, k = 0; z < Z1; k++) {
     const l = 0.9 + rnd(i * 7 + k) * 1.2, a = Math.max(z, Z0), b = Math.min(z + l, Z1); z += l; if (b - a < 0.05) continue
     put('floor', 'wood', box(0.125 - 0.0045, 0.012, b - a - 0.004), [x + 0.0625, -0.006, (a + b) / 2], { tone: 0.42 + rnd(i * 3 + k * 5) * 0.16, dir: [1, 0, 0.1], open: IN.down, cast: false })
   }
-  put('floor', 'wood', new THREE.PlaneGeometry(W, D), [cx, -0.013, cz], { rot: [-Math.PI / 2, 0, 0], tone: 0.1, cast: false })
+  yield; put('floor', 'wood', new THREE.PlaneGeometry(W, D), [cx, -0.013, cz], { rot: [-Math.PI / 2, 0, 0], tone: 0.1, cast: false })
   // skirting, picture rail and cornice, with the outward faces left off
   const trim = (zone, x0, z0, x1, z1, open, low = true, high = true) => {
     const l = Math.hypot(x1 - x0, z1 - z0), alongX = Math.abs(x1 - x0) > 0.1, at = (y, o) => [(x0 + x1) / 2 - open[0] * o, y, (z0 + z1) / 2 - open[2] * o], b = (h, d) => (alongX ? box(l, h, d) : box(d, h, l)), dir = [0, 1, 0]
@@ -227,7 +228,7 @@ export function makeRoom({ reads = [] } = {}) {
   // ---------- plant by the window ----------
   const pot = [0.26, 0, -1.6]
   put('plant', 'glass', lathe([[0, 0], [0.095, 0], [0.105, 0.01], [0.135, 0.22], [0.15, 0.222], [0.15, 0.255], [0.132, 0.255], [0.125, 0.22], [0, 0.215]], 28), [0, 0, 0], { tone: 0.8 })
-  for (let i = 0; i < 13; i++) {
+  yield; for (let i = 0; i < 13; i++) {
     const a = i * 2.4 + rnd(i + 60) * 0.5, up = 0.4 + (i / 13) * 0.6, out = 0.1 + (1 - i / 13) * 0.16 + rnd(i + 30) * 0.05, L = 0.2 + rnd(i + 5) * 0.1, tip = [Math.cos(a) * out, up, Math.sin(a) * out]
     put('plant', 'soft', tube([[Math.cos(a) * 0.02, 0.2, Math.sin(a) * 0.02], [Math.cos(a) * out * 0.35, 0.2 + (up - 0.2) * 0.6, Math.sin(a) * out * 0.35], tip], 0.0055, 8, 5), [0, 0, 0], { tone: 0.5 })
     const leaf = (flip) => sheet(6, 10, (u, v) => { const s = (u - 0.5) * 2, w = Math.sin(Math.PI * v ** 0.72) ** 0.8 * L * 0.42, droop = v * v * L * 0.75; return [v * L * 0.95, 0.1 * L * v - droop + Math.abs(s) * w * 0.35, s * w] }, flip)
@@ -235,13 +236,13 @@ export function makeRoom({ reads = [] } = {}) {
   }
 
   // ---------- desk: worn wood with round corners on dark metal legs ----------
-  const dk = { x: -1.15, z: -1.575, w: 1.9, d: 0.75, y: 0.74, r: 0.07 }, S = SCREEN
-  { const sh = new THREE.Shape(), a = dk.w / 2, b = dk.d / 2, r = dk.r; sh.moveTo(-a + r, -b).lineTo(a - r, -b).absarc(a - r, -b + r, r, -Math.PI / 2, 0).lineTo(a, b - r).absarc(a - r, b - r, r, 0, Math.PI / 2).lineTo(-a + r, b).absarc(-a + r, b - r, r, Math.PI / 2, Math.PI).lineTo(-a, -b + r).absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5)
+  yield; const dk = { x: -1.15, z: -1.575, w: 1.9, d: 0.75, y: 0.74, r: 0.07 }, S = SCREEN
+  yield; { const sh = new THREE.Shape(), a = dk.w / 2, b = dk.d / 2, r = dk.r; sh.moveTo(-a + r, -b).lineTo(a - r, -b).absarc(a - r, -b + r, r, -Math.PI / 2, 0).lineTo(a, b - r).absarc(a - r, b - r, r, 0, Math.PI / 2).lineTo(-a + r, b).absarc(-a + r, b - r, r, Math.PI / 2, Math.PI).lineTo(-a, -b + r).absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5)
     put('desk', 'wood', new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 6 }), [dk.x, dk.y - 0.004, dk.z], { rot: [Math.PI / 2, 0, 0], tone: 0.36, dir: [0, 0, 1] })
     // The top itself, with the finish rubbed off in patches.
     const worn = (v) => { const g = noise(v.x * 1.6 + 5, v.z * 7) * 0.55 + noise(v.x * 5, v.z * 15 + 3) * 0.3, k = noise(v.x * 2.6 + 11, v.z * 3.4 + 4); return clamp(0.36 + g * 0.36 + ss(0.52, 0.7, k) * 0.26 - ss(0.4, 0.22, k) * 0.12, 0.2, 0.92) }
     put('desk', 'wood', sheet(110, 44, (u, v) => { const z = (v - 0.5) * dk.d, over = Math.max(0, Math.abs(z) - (b - r)), hx = a - r + Math.sqrt(Math.max(0, r * r - over * over)); return [(u - 0.5) * 2 * hx, 0, z] }, true), [dk.x, dk.y, dk.z], { tone: worn, dir: [0.04, 0, 1], cast: false }) }
-  for (const x of [-1.93, -0.37]) { put('desk', 'metal', rbox(0.09, 0.66, 0.065, 0.008), [x, 0.375, -1.6], { tone: 0.2, dir: [1, 0, 0.2] }); put('desk', 'metal', rbox(0.066, 0.34, 0.046, 0.006), [x, 0.53, -1.6], { tone: 0.3 }); put('desk', 'metal', rbox(0.07, 0.032, 0.66, 0.012, 2), [x, 0.022, -1.58], { tone: 0.24 }); put('desk', 'metal', box(0.06, 0.03, 0.6), [x, 0.69, -1.58], { tone: 0.24 }); put('desk', 'metal', cyl(0.05, 0.05, 0.05, 18), [x, 0.64, -1.555], { rot: [Math.PI / 2, 0, 0], tone: 0.2 }) }
+  yield; for (const x of [-1.93, -0.37]) { put('desk', 'metal', rbox(0.09, 0.66, 0.065, 0.008), [x, 0.375, -1.6], { tone: 0.2, dir: [1, 0, 0.2] }); put('desk', 'metal', rbox(0.066, 0.34, 0.046, 0.006), [x, 0.53, -1.6], { tone: 0.3 }); put('desk', 'metal', rbox(0.07, 0.032, 0.66, 0.012, 2), [x, 0.022, -1.58], { tone: 0.24 }); put('desk', 'metal', box(0.06, 0.03, 0.6), [x, 0.69, -1.58], { tone: 0.24 }); put('desk', 'metal', cyl(0.05, 0.05, 0.05, 18), [x, 0.64, -1.555], { rot: [Math.PI / 2, 0, 0], tone: 0.2 }) }
   put('desk', 'metal', rbox(1.52, 0.07, 0.04, 0.006), [dk.x, 0.63, -1.6], { tone: 0.26 }); put('desk', 'metal', rbox(0.16, 0.05, 0.1, 0.01), [-0.62, 0.675, -1.32], { tone: 0.3 })
   // monitor
   put('mon', 'metal', rbox(0.83, 0.49, 0.026, 0.01), [S.x, S.y, S.z - 0.0145], { tone: 0.22 })
@@ -290,7 +291,7 @@ export function makeRoom({ reads = [] } = {}) {
   const lying = (zone, at, list) => { let y = at[1]; list.forEach(([w, t, d, tone, turn], i) => { put(zone, 'paper', box(w, t, d), [at[0], y + t / 2, at[2]], { rot: [0, turn, 0], tone, dir: [0, 1, 0] }); put(zone, 'paper', box(w + 0.001, t - 0.008, d - 0.01), [at[0] + 0.004, y + t / 2, at[2]], { rot: [0, turn, 0], tone: 0.95, cast: false }); y += t + 0.0005 }); return y }
 
   // ---------- bookcase: a guess, on the left wall. From here on, `mirrored` parts are written with left and right swapped. ----------
-  mirrored(() => {
+  yield; mirrored(() => {
   const bz0 = -0.95, bz1 = 0.35, bx = 2.25, bd = 0.28, bh = 2.05, shelfY = [0.08, 0.5, 0.88, 1.24, 1.6]
   for (const z of [bz0, bz1]) put('case', 'wood', box(bd, bh, 0.024), [bx, bh / 2, z], { tone: 0.6, dir: [1, 0, 0] }); for (const y of [...shelfY, bh]) put('case', 'wood', box(bd, 0.024, bz1 - bz0), [bx, y - 0.012, (bz0 + bz1) / 2], { tone: 0.62, dir: [0.3, 1, 0] }); put('case', 'wood', new THREE.PlaneGeometry(bz1 - bz0, bh), [2.388, bh / 2, (bz0 + bz1) / 2], { rot: [0, -Math.PI / 2, 0], tone: 0.4 })
   shelfY.forEach((y, row) => {
@@ -309,7 +310,7 @@ export function makeRoom({ reads = [] } = {}) {
 
   // ---------- on the walls ----------
   /** A framed drawing. n: which way it faces. */
-  const framed = (zone, at, w, h, uv, rotY, open, tone = 0.2) => {
+  yield; const framed = (zone, at, w, h, uv, rotY, open, tone = 0.2) => {
     const c = Math.cos(rotY), s = Math.sin(rotY), P = (x, y, z) => [at[0] + x * c + z * s, at[1] + y, at[2] - x * s + z * c], f = 0.02, o = { rot: [0, rotY, 0], tone, open, cast: false }
     for (const k of [-1, 1]) { put(zone, 'wood', box(f, h + f * 2, 0.028), P(k * (w / 2 + f / 2), 0, 0.014), { ...o, dir: [1, 0, 0] }); put(zone, 'wood', box(w, f, 0.028), P(0, k * (h / 2 + f / 2), 0.014), o) }
     put(zone, 'paper', new THREE.PlaneGeometry(w, h), P(0, 0, 0.008), { rot: [0, rotY, 0], tone: 0.96, uv, dir: [0.6, 1, 0], cast: false })
@@ -330,7 +331,7 @@ export function makeRoom({ reads = [] } = {}) {
   for (const s of [-1, 1]) { put('chair', 'soft', rbox(0.065, 0.028, 0.25, 0.012, 2), [s * 0.325, 0.652, 0.09], { tone: 0.24, dir: [0, 0, 1] }); put('chair', 'metal', tube([[s * 0.16, 0.415, 0.05], [s * 0.3, 0.43, 0.06], [s * 0.33, 0.52, 0.09], [s * 0.327, 0.64, 0.09]], 0.014, 14, 7), [0, 0, 0], { tone: 0.3 }) }
   for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.35, c = Math.cos(a), s = Math.sin(a), axle = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s, 0, c)); put('chair', 'metal', tube([[c * 0.03, 0.105, s * 0.03], [c * 0.16, 0.095, s * 0.16], [c * 0.29, 0.072, s * 0.29]], 0.017, 8, 7), [0, 0, 0], { tone: 0.38 }); for (const k of [-0.014, 0.014]) put('chair', 'metal', cyl(0.028, 0.028, 0.016, 14), [c * 0.29 - s * k, 0.029, s * 0.29 + c * k], { quat: axle, tone: 0.2 }) }
 
-  mirrored(() => {
+  yield; mirrored(() => {
   // ---------- bed, right at the back, slept in ----------
   const b0 = -2.55, b1 = -1.32, bzA = 1.22, bzB = 3.32, top = 0.5
   put('bed', 'wood', box(b1 - b0, 0.2, bzB - bzA), [(b0 + b1) / 2, 0.19, (bzA + bzB) / 2], { tone: 0.5, dir: [0, 1, 0] }); for (const [x, z] of [[b0 + 0.06, bzA + 0.06], [b1 - 0.06, bzA + 0.06], [b1 - 0.06, bzB - 0.1]]) put('bed', 'wood', box(0.07, 0.1, 0.07), [x, 0.05, z], { tone: 0.4 })
@@ -377,55 +378,55 @@ export function makeRoom({ reads = [] } = {}) {
   put('bed', 'soft', sheet(44, 34, (u, v) => { const a = u * TAU, r = v, R = 0.25 * (1 + 0.3 * Math.sin(a * 2 + 1) + 0.16 * Math.sin(a * 5)); return [-0.92 + Math.cos(a) * r * R, 0.012 + (1 - r ** 3) * (0.05 + 0.09 * crease(Math.cos(a) * r * 1.5, Math.sin(a) * r * 1.5, 11)), 1.95 + Math.sin(a) * r * R] }), [0, 0, 0], { tone: 0.72, dir: [1, 0.2, 0.4] })
   })
   // ceiling light, switched off
-  put('room', 'glass', lathe([[0, -0.1], [0.07, -0.094], [0.13, -0.066], [0.155, -0.03], [0.158, -0.014]], 32), [0.1, H, 0.85], { tone: 0.95, cast: false }); put('room', 'metal', cyl(0.17, 0.17, 0.016, 32), [0.1, H - 0.008, 0.85], { tone: 0.5, open: IN.up, cast: false })
+  yield; put('room', 'glass', lathe([[0, -0.1], [0.07, -0.094], [0.13, -0.066], [0.155, -0.03], [0.158, -0.014]], 32), [0.1, H, 0.85], { tone: 0.95, cast: false }); put('room', 'metal', cyl(0.17, 0.17, 0.016, 32), [0.1, H - 0.008, 0.85], { tone: 0.5, open: IN.up, cast: false })
 
   // ---------- lamp: an upright glowing cylinder with a dark cap and foot ----------
   put('desk', 'metal', lathe([[0, 0], [0.058, 0], [0.061, 0.004], [0.061, 0.036], [0.057, 0.04]], 36), LAMP_AT, { tone: 0.24, cast: false }); put('desk', 'metal', lathe([[0.057, 0.214], [0.061, 0.217], [0.061, 0.238], [0.057, 0.243], [0.02, 0.2445], [0, 0.2445]], 36), LAMP_AT, { tone: 0.24, cast: false }); put('desk', 'glass', cyl(0.0575, 0.0575, 0.178, 36), [LAMP_AT[0], LAMP_AT[1] + 0.127, LAMP_AT[2]], { tone: 0.92, cast: false })
 
   // ---------- the tower outside ----------
-  const shell = new THREE.Group(); shell.visible = false; shell.name = 'shell'; mirrored(() => buildTower(put))
+  yield; const shell = new THREE.Group(); yield; shell.visible = false; yield; shell.name = 'shell'; yield; mirrored(() => buildTower(put))
 
   // ---------- meshes ----------
-  const sway = { value: new THREE.Vector4() }
-  const zones = {}, knockables = [], art = drawings(), at = { plant: pot, chair: CHAIR, second: CLOCK, paneL: [WIN.x0 + groupW.paneL / 2, wy, -2.145], paneR: [WIN.x1 - groupW.paneR / 2, wy, -2.1] }, mats = {}
-  for (const b of B.bins.values()) {
+  yield; const sway = { value: new THREE.Vector4() }
+  yield; const zones = {}, knockables = [], art = drawings(), at = { plant: pot, chair: CHAIR, second: CLOCK, paneL: [WIN.x0 + groupW.paneL / 2, wy, -2.145], paneR: [WIN.x1 - groupW.paneR / 2, wy, -2.1] }, mats = {}
+  yield; for (const b of B.bins.values()) {
     if (!zones[b.zone]) { const g = zones[b.zone] = new THREE.Group(); g.name = b.zone; if (at[b.zone]) g.position.set(...at[b.zone]); (b.zone.startsWith('tower') ? shell : group).add(g) }
     const tower = b.zone.startsWith('tower'), key = (at[b.zone] ? b.zone : tower ? 'tower' : 'room') + b.art + (b.zone === 'towerlit'), mat = mats[key] ||= ink(at[b.zone] || [0, 0, 0], b.art ? { map: art } : b.zone === 'towerlit' ? { glow: 0.62 } : b.zone === 'plant' ? { vertexHead: HEAD_V + 'uniform vec4 uSway;', vertexBody: BODY_V + SWAY, uniforms: { uAt: { value: V(pot) }, uNight: night, uSway: sway } } : {}, tower ? nightOut : night)
-    const mesh = new THREE.Mesh(B.bake(b), mat); mesh.name = `${b.zone}-${b.kind}`; mesh.receiveShadow = true; mesh.castShadow = !!at[b.zone] && b.zone !== 'second'; mesh.userData.kind = b.kind; mesh.userData.name = b.zone; zones[b.zone].add(mesh); if (!tower) { knockables.push(mesh); quickRaycast(mesh, b.kind === 'wood' && (b.zone === 'wall' || b.zone === 'room') ? inside : null) }
+    yield; const mesh = new THREE.Mesh(B.bake(b), mat); mesh.name = `${b.zone}-${b.kind}`; mesh.receiveShadow = true; mesh.castShadow = !!at[b.zone] && b.zone !== 'second'; mesh.userData.kind = b.kind; mesh.userData.name = b.zone; zones[b.zone].add(mesh); if (!tower) { knockables.push(mesh); quickRaycast(mesh, b.kind === 'wood' && (b.zone === 'wall' || b.zone === 'room') ? inside : null) }
   }
-  group.add(shell)
+  yield; group.add(shell)
 
   // Everything still goes into the depth first, with nothing drawn, so that no hidden wall, book or street is ever inked. It runs before the city's own first pass: most of the city is behind the wall round the window.
   const firstM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), firstly = (g, zone) => { const m = new THREE.Mesh(g, firstM); m.renderOrder = -3; m.name = 'first'; m.raycast = () => {}; zone.add(m); return m }
-  for (const z in zones) if (!z.startsWith('tower') && z !== 'plant' && z !== 'second') for (const m of [...zones[z].children]) {
+  yield; for (const z in zones) if (!z.startsWith('tower') && z !== 'plant' && z !== 'second') for (const m of [...zones[z].children]) {
     const src = m.geometry, I = src.index.array, T = src.attributes.aTone.array, keep = []; for (let i = 0; i < I.length; i += 3) if (T[I[i]] >= 0) keep.push(I[i], I[i + 1], I[i + 2]) // walls are cut to size by their shader, so they follow by hand
     if (keep.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', src.attributes.position); g.setIndex(keep); firstly(g, zones[z]) }
   }
-  { const sides = (list) => { const p = [], ix = []; for (const q of list) { const k = p.length / 3; for (const v of q) p.push(...v); ix.push(k, k + 1, k + 2, k, k + 2, k + 3) } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g }, rect = (x0, x1, y0, y1) => [[x0, y0, Z0], [x1, y0, Z0], [x1, y1, Z0], [x0, y1, Z0]]
+  yield; { const sides = (list) => { const p = [], ix = []; for (const q of list) { const k = p.length / 3; for (const v of q) p.push(...v); ix.push(k, k + 1, k + 2, k, k + 2, k + 3) } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g }, rect = (x0, x1, y0, y1) => [[x0, y0, Z0], [x1, y0, Z0], [x1, y1, Z0], [x0, y1, Z0]]
     firstly(sides([rect(X0, X1, 0, WIN.y0), rect(X0, X1, WIN.y1, H), rect(X0, WIN.x0, WIN.y0, WIN.y1), rect(WIN.x1, X1, WIN.y0, WIN.y1)]), zones.wall)
     firstly(sides([[[X0, 0, Z1], [X1, 0, Z1], [X1, 0, Z0], [X0, 0, Z0]], [[X0, 0, Z1], [X0, 0, Z0], [X0, H, Z0], [X0, H, Z1]], [[X1, 0, Z0], [X1, 0, Z1], [X1, H, Z1], [X1, H, Z0]]]), zones.room) }
 
   // ---------- things that answer when you touch them ----------
   const item = (m, name, kind) => { Object.assign(m.userData, { kind, name }); m.castShadow = m.receiveShadow = true; knockables.push(m); group.add(m); return m }
-  const football = item(new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 12), footballMaterial()), 'ball', 'soft'), BALL_HOME = [0.64, BALL_R, -1.28]
-  quickRaycast(football)
-  const books = reads.map((b, i) => {
+  yield; const football = item(new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 12), footballMaterial()), 'ball', 'soft'), BALL_HOME = [0.64, BALL_R, -1.28]
+  yield; quickRaycast(football)
+  yield; const books = reads.map((b, i) => {
     const cover = coverTexture(b, i), m = item(new THREE.Mesh(rbox(0.165, 0.235, 0.026, 0.003), inkMaterial({ tone: i % 2 ? 0.9 : 0.25 })), 'book', 'paper'), front = new THREE.Mesh(new THREE.PlaneGeometry(0.163, 0.233), inkMaterial({ tone: 1, map: cover, emissiveMap: cover })); front.position.z = 0.0136; front.receiveShadow = true; front.raycast = () => {}; m.add(front)
     m.userData.book = i; m.userData.home = V([-2.2, READ_Y + 0.119, 0.02 - i * 0.194]); m.userData.out = m.userData.near = 0; return m
   })
-  for (const z of ['paneL', 'paneR']) zones[z].children.forEach((m) => { m.userData.window = true })
+  yield; for (const z of ['paneL', 'paneR']) zones[z].children.forEach((m) => { m.userData.window = true })
 
   // Shadows come from extra meshes with every still thing in them, cut into a few boxes of space so that a light only draws the ones it is looking at. They are on layer 3, which only the lights see.
   // The walls in it stand a little outside the real ones, so they stop the moon without speckling the plaster.
   const still = B.shade.i.length; { const quad = (a, b, c, d) => { const k = B.shade.p.length / 3; B.shade.p.push(...a, ...b, ...c, ...d); B.shade.i.push(k, k + 1, k + 2, k, k + 2, k + 3) }, o = 0.09, z = Z0 - 0.06, L = X0 - o, R = X1 + o, T = H + o
     quad([L, -o, z], [WIN.x0, -o, z], [WIN.x0, T, z], [L, T, z]); quad([WIN.x1, -o, z], [R, -o, z], [R, T, z], [WIN.x1, T, z]); quad([WIN.x0, -o, z], [WIN.x1, -o, z], [WIN.x1, WIN.y0, z], [WIN.x0, WIN.y0, z]); quad([WIN.x0, WIN.y1, z], [WIN.x1, WIN.y1, z], [WIN.x1, T, z], [WIN.x0, T, z])
     quad([L, T, z], [R, T, z], [R, T, Z1], [L, T, Z1]); quad([L, -o, z], [L, T, z], [L, T, Z1], [L, -o, Z1]); quad([R, -o, z], [R, T, z], [R, T, Z1], [R, -o, Z1]); quad([L, -o, z], [R, -o, z], [R, -o, Z1], [L, -o, Z1]) }
-  { const P = new THREE.BufferAttribute(new Float32Array(B.shade.p), 3), I = B.shade.i, cells = new Map(), mat = new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), box3 = new THREE.Box3(), at = new THREE.Vector3()
+  yield; { const P = new THREE.BufferAttribute(new Float32Array(B.shade.p), 3), I = B.shade.i, cells = new Map(), mat = new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), box3 = new THREE.Box3(), at = new THREE.Vector3()
     for (let i = 0; i < I.length; i += 3) { const mid = (k) => (P.array[I[i] * 3 + k] + P.array[I[i + 1] * 3 + k] + P.array[I[i + 2] * 3 + k]) / 3, key = i >= still ? 'walls' : [0, 1, 2].map((k) => Math.floor(mid(k) / 0.95)).join(); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(I[i], I[i + 1], I[i + 2]) }
     for (const [key, list] of cells) { const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setIndex(list); box3.makeEmpty(); for (const i of list) box3.expandByPoint(at.fromBufferAttribute(P, i)); g.boundingSphere = box3.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, mat); m.name = 'shadows'; m.castShadow = true; m.layers.set(3); m.raycast = () => {}; m.frustumCulled = key !== 'walls'; group.add(m) } }
 
   // Layers are switched as well as visibility, because a Raycaster ignores `visible`.
-  const show = (o, on) => { o.visible = on; o.traverse((m) => { m.layers.mask = on ? 1 : 0 }) }
+  yield; const show = (o, on) => { o.visible = on; o.traverse((m) => { m.layers.mask = on ? 1 : 0 }) }
   // window glass
   for (const [z, seed] of [['paneL', 4], ['paneR', 35]]) { const w = paneW[z] - 0.11, h = wh - 0.11, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: glassTexture(seed, Math.round((720 * w) / h), z === 'paneL' ? 1 : 0.5), color: 0x9a9da0, opacity: 0.55, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); m.position.x = paneOff[z]; m.renderOrder = 3; m.name = 'window glass'; Object.assign(m.userData, { kind: 'glass', window: true, name: 'window' }); zones[z].add(m); knockables.push(m) }
   { const m = new THREE.Mesh(new THREE.PlaneGeometry(pc.w - 0.044, pc.h - 0.097), new THREE.MeshBasicMaterial({ map: glassTexture(90, 780, 0), color: 0x9a9da0, opacity: 0.4, transparent: true, depthWrite: false })); m.position.set(...P3(0, 0.0265, pc.d / 2 + 0.002)); m.renderOrder = 3; m.name = 'computer glass'; Object.assign(m.userData, { kind: 'glass', name: 'computer' }); group.add(m); knockables.push(m) }

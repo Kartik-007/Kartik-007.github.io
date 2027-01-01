@@ -1,6 +1,6 @@
 // The score and the sounds. The music is recorded (music.js plays it, dev/score makes it); the sounds are made here, in the browser.
 // One family of music for the whole film: three even notes, like three knocks, over chords that lean towards F. F itself is held back until the last scene.
-import { clamp, rnd } from './util.js'
+import { clamp, rnd, slice, finish } from './util.js'
 import { Music, STEMS } from './music.js'
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12)
@@ -21,13 +21,25 @@ const PULL = { clock: [0.35, 0.8, 1], pianoA: [0.45, 0.7, 0.9], organLow: [0.5, 
 // So that a place can be stayed in: each time the 8 bars come round, some parts step back and others come forward.
 const ROUNDS = { ship: [{}, { pianoA: 0.35, high: 1.5, strings: 1.3 }, { organLow: 0.7, pianoB: 1.3, high: 0.5 }, { pulse: 0.4, ost: 0.3, pianoA: 1.2 }], room: [{}, { organLow: 2 }, { pulse: 0.8, organLow: 0.5 }, { organLow: 2.5, pianoA: 0.8 }], inside: [{}, { pianoA: 0.5, organLow: 1.25 }], water: [{}, { pianoA: 0.5, organLow: 1.5 }, { bass: 2 }, { pianoA: 0.2, organLow: 0.7 }], city: [{}, { strings: 1.6, pianoA: 1.3 }] }
 
+/** The echo of a very large, dark room. */
+function* echo(ctx) {
+  const len = ctx.sampleRate * 5.5 | 0, ir = ctx.createBuffer(2, len, ctx.sampleRate)
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < len; i++) { if (i % 8192 === 0) yield; const t = i / len, a = 0.5 * (1 - t) ** 2 + 0.03; y += ((Math.random() * 2 - 1) - y) * a; d[i] = y * Math.exp(-4.6 * t) * Math.min(1, i / 900) } }
+  return ir
+}
 export class Score {
   ctx = null; muted = false; energy = 0; rhythm = [0, 0.5, 1]; clock = true; run = 0; ended = false
+  /** Opens the sound silently ahead of the first knock, and works out the echo of the room a little at a time, because both would hold up the picture at that very moment. Nothing plays until start(). */
+  async ready() { if (!this.ctx) this.spare ??= this.open_(); const c = this.spare; if (!c) return; const room = await slice(echo(c)); if (!this.ctx) this.room = room }
+  open_() {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null
+    if (navigator.audioSession) try { navigator.audioSession.type = 'playback' } catch {} // otherwise an iPhone on silent plays nothing
+    return new C()
+  }
   start() {
     if (this.ctx) return this.ctx.resume()
-    const C = window.AudioContext || window.webkitAudioContext; if (!C) return
-    if (navigator.audioSession) try { navigator.audioSession.type = 'playback' } catch {} // otherwise an iPhone on silent plays nothing
-    this.wire(new C()); this.ctx.resume(); this.music.load(); if (this.muted) this.master.gain.value = 0
+    const c = this.spare || this.open_(); if (!c) return; this.spare = null
+    this.wire(c); this.ctx.resume(); this.music.load(); if (this.muted) this.master.gain.value = 0
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.ctx.suspend() }) // the film stands still when nobody is looking, and so does its sound. main.js starts both again
     if (this.want) this.mix(this.want, 0.4) // the scene asked for its music before sound was allowed
   }
@@ -50,8 +62,7 @@ export class Score {
     this.muffle = ctx.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 18000; this.muffle.Q.value = 0.4; this.muffle.channelCount = 2; this.muffle.channelCountMode = 'explicit'; cable(this.muffle, 0, four)
     this.veil = ctx.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.frequency.value = 18000; this.veil.Q.value = 0.4; this.veil.channelCount = 2; this.veil.channelCountMode = 'explicit'; cable(this.veil, 0, four, 2) // the same for the music
     // A very large, dark room.
-    const verb = ctx.createConvolver(), len = ctx.sampleRate * 5.5 | 0, ir = ctx.createBuffer(2, len, ctx.sampleRate)
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < len; i++) { const t = i / len, a = 0.5 * (1 - t) ** 2 + 0.03; y += ((Math.random() * 2 - 1) - y) * a; d[i] = y * Math.exp(-4.6 * t) * Math.min(1, i / 900) } }
+    const verb = ctx.createConvolver(), ir = this.room || finish(echo(ctx)); this.room = null
     verb.buffer = ir; this.send = g(1, verb); verb.connect(g(1.5, this.muffle)); this.dry = g(1, this.muffle)
     this.bus = {}; for (const l of LAYERS) this.bus[l] = g(0, this.dry); this.music = new Music(ctx, this.veil, this.send)
     const osc = (type, f, to, detune = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune; o.connect(to); o.start(); return o }
@@ -68,7 +79,7 @@ export class Score {
   /** What visiting each place adds to the music on the ship, and quietly to the ending. `rooms` counts projects entered. */
   parts = { city: false, water: false, rooms: 0 }
   mix(name, slow = 1.2) {
-    this.want = name; if (!this.ctx || this.now === name) return; const M = this.music, m = MIX[name] || {}, t = this.ctx.currentTime; this.now = name; this.ended = false; if (name !== 'off') M.drop()
+    this.want = name; if (!this.ctx || this.now === name) return; const M = this.music, m = MIX[name] || {}, t = this.ctx.currentTime; this.now = name; this.ended = false; if (name !== 'off') M.drop(); if (name === 'pull') M.ahead(); else if (['room', 'city', 'ship', 'water', 'inside'].includes(name)) M.forget()
     if (STEMS.some((n) => m[n]) && !STEMS.some((n) => M.parts[n].v) && t - (M.heard || 0) > 1) M.restart() // out of silence it starts at the beginning
     for (const l of LAYERS) this.bus[l].gain.setTargetAtTime(m[l] || 0, t, slow)
     this.muffle.frequency.setTargetAtTime(m.muffle || 18000, t, slow * 0.6); this.veil.frequency.setTargetAtTime(m.soft || 18000, t, slow * 0.6); this.pulled = 0; this.slow = slow; this.fresh = t; if (name !== 'pull') this.balance(slow)

@@ -167,7 +167,7 @@ export class Pace {
   /** Called with the time of every animation frame. False means: draw nothing this time, the screen is being timed. */
   frame(now) {
     const raw = (now - this.last) / 1000; this.last = now; if (!(raw > 0) || raw > 0.25) { this.dt = this.T; this.n = this.late = 0; return this.probe <= 0 || raw > 0.25 }
-    if (this.probe > 0) { this.seen[this.n++ % 48] = raw; if (--this.probe === 0) { this.T = Math.min(1 / 30, Math.max(1 / 480, this.mid())); this.n = this.late = 0; this.dt = this.T; this.owed = 0 } return false }
+    if (this.probe > 0) { this.seen[this.n++ % 48] = raw; if (--this.probe === 0) { this.T = Math.min(1 / 20, Math.max(1 / 480, this.mid())); this.n = this.late = 0; this.dt = this.T; this.owed = 0 } return false }
     // Frames come at whole refreshes, but the clock says 6.9, 7.1, 6.8. Count refreshes, and pay back what that leaves over little by little.
     const k = Math.max(1, Math.round(raw / this.T)), even = Math.abs(raw - k * this.T) < 0.3 * this.T ? k * this.T : raw; this.owed += raw - even; const back = Math.max(-0.04 * even, Math.min(0.04 * even, this.owed * 0.1)); this.owed -= back; this.dt = Math.min(0.05, Math.max(0.001, even + back)); if (Math.abs(this.owed) > 0.05) this.owed = 0
     this.seen[this.n++] = raw; if (raw > this.T * 1.5) this.late++
@@ -175,9 +175,9 @@ export class Pace {
   }
   mid() { const n = Math.min(48, this.n), a = this.seen.subarray(0, n).sort(); return a[n >> 1] }
   judge() {
-    const late = this.late / 48, mid = this.mid(), T = this.T, v = this.view, r = mid / T, busy = !this.gpu || this.gpu > T * 0.62, now = this.last
+    const late = this.late / 48, mid = this.mid(), T = this.T, v = this.view, r = mid / T, busy = this.gpu > T * 0.62, now = this.last
     if (r < 0.85) { this.T = Math.max(1 / 480, mid); return } // a faster screen than we thought
-    if (late > 0.9 && Math.abs(r - Math.round(r)) > 0.12 && this.seen[43] - this.seen[4] < 0.12 * mid) { this.T = mid; return } // moved to a slower one
+    if (late > 0.9 && !busy && Math.abs(r - Math.round(r)) > 0.12 && this.seen[43] - this.seen[4] < 0.12 * mid) { this.T = mid; return } // moved to a slower one
     if (late > 0.9 && this.gpu && this.gpu < mid * 0.5 && now - this.probed > 30000) { this.probed = now; this.probe = 8; return } // slow, yet there's little to draw: time the screen again
     if (!this.on) return
     if (this.rest > 0) { this.rest--; return } // one window to settle after a change
@@ -195,7 +195,15 @@ export class Pace {
     if (this.query && !this.asked) { if (g.getQueryParameter(this.query, g.QUERY_RESULT_AVAILABLE)) { const ms = g.getQueryParameter(this.query, g.QUERY_RESULT) / 1e9; if (ms > 0 && ms < 0.2) this.gpu = this.gpu ? this.gpu + (ms - this.gpu) * 0.25 : ms; g.deleteQuery(this.query); this.query = null } }
     if (!this.query && ++this.turn % 6 === 0) { this.query = g.createQuery(); g.beginQuery(e.TIME_ELAPSED_EXT, this.query); this.asked = true }
   }
-  end() { if (this.asked) { this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.asked = false } }
+  end() { if (this.asked) { this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.asked = false } else if (!this.ext && !this.flag && ++this.turn % 6 === 0) this.look() }
+  /**
+   * Safari doesn't say how long the graphics card takes, so leave a flag behind the picture and see whether the card has passed it halfway to the next one. A phone that is hot or saving its battery
+   * hands out fewer frames (25 a second, even to an empty page) while the card is idle. Without this the film took that for its own slowness and drew itself blurred for nothing.
+   */
+  look() {
+    const g = this.gl, T = this.T, f = (this.flag = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)); if (!f) return; g.flush(); const t = performance.now()
+    setTimeout(() => { const ms = g.getSyncParameter(f, g.SYNC_STATUS) === g.SIGNALED && performance.now() - t < T * 900 ? T * 0.5 : T; this.gpu = this.gpu ? this.gpu + (ms - this.gpu) * 0.25 : ms; g.deleteSync(f); this.flag = null }, T * 500)
+  }
 }
 
 /**

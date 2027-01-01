@@ -82,12 +82,15 @@ class Spring {
 const EYE = V(0, 1.5, -5)
 /** The film's own glow is additive, which vanishes on pale paper. This one is painted on, with a long soft edge. */
 const halo = once(() => { const n = 128, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const r = Math.hypot((i % n) / (n - 1) - 0.5, (i / n | 0) / (n - 1) - 0.5) * 2, core = ss(0.1, 0.05, r), a = Math.max(core, 0.95 * Math.exp(-r * r * 26) + 0.4 * Math.max(0, 1 - r) ** 3); d.set([255, lerp(112, 246, Math.max(core, 0.45 * Math.exp(-r * r * 150))), lerp(36, 222, core), clamp(a) * 255], i * 4) } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t })
+/** Only one world is ever drawn at a time, so they share one picture for their shadows (34 MB each otherwise). Whoever draws next after someone else draws theirs again first. */
+const shared = { map: null, owner: null }
+const share = (key) => Object.defineProperty(key.shadow, 'map', { get: () => shared.map, set: (m) => { shared.map = m }, configurable: true })
 /** Daylight, a floor with a horizon, and one low sun. Every world has the same four lights so they share shaders. */
 function stage({ sky = 0xdedede, sun = [-10, 8.5, -3.5], power = 2.7, ambient = 1.1, fill = 0.55, floor = 1.25, span = 15, lampPower = 38, lampSize = 3.4 } = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(sky)
   const key = new THREE.DirectionalLight(0xffffff, power); key.position.set(sun[0] * 3, sun[1] * 3 - 1, sun[2] * 3 - 24); key.target.position.set(0, -1, -24)
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.035; key.shadow.radius = 1.4
-  Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 5, far: 90 })
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.035; key.shadow.radius = 1.4; share(key)
+  Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 5, far: 90 }); key.shadow.camera.updateProjectionMatrix() // three.js only does this for a light that gets a picture of its own
   const front = new THREE.DirectionalLight(0xffffff, fill); front.position.set(5, 4, 12)
   scene.add(key, key.target, front, new THREE.AmbientLight(0xffffff, ambient))
   if (floor) {
@@ -117,7 +120,7 @@ function world({ stage: { scene, key, lamp, lampPower, lampSize }, centre, plane
     step(T, dt, P, vel, aim, live); if (!(turn++ % (here ? 2 : 6))) key.shadow.needsUpdate = true
   }
   // The film switches shadow drawing off in some chapters. A world asks for its own, and says so when it needs them again.
-  scene.onBeforeRender = (r) => { if (key.shadow.needsUpdate) r.shadowMap.needsUpdate = true }
+  scene.onBeforeRender = (r) => { if (shared.owner !== key) { shared.owner = key; key.shadow.needsUpdate = true } if (key.shadow.needsUpdate) r.shadowMap.needsUpdate = true }
   update(0, 0.016); return { ...more, scene, update, centre, readout, plane, lamp }
 }
 

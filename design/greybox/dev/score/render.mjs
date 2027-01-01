@@ -19,7 +19,7 @@ const SHOWS = {
 for (const [name, [len, show]] of Object.entries(SHOWS)) {
   if (only.length && !only.includes(name)) continue
   const wav = await p.evaluate(async ({ len, show }) => {
-    const ctx = new OfflineAudioContext(2, len * 48000, 48000), s = new Score(), todo = (show.at || []).map(([t, c]) => [t, new Function('s', 't', c)]), all = new Function('s', 't', show.all || ''); s.wire(ctx); s.music.still = true; await s.music.load(undefined, async () => {})
+    const ctx = new OfflineAudioContext(2, len * 48000, 48000), s = new Score(), todo = (show.at || []).map(([t, c]) => [t, new Function('s', 't', c)]), all = new Function('s', 't', show.all || ''); s.wire(ctx); s.music.still = true; await s.music.load(undefined, async () => {}, true)
     for (let t = 0; t < len; t += 0.016) ctx.suspend(t).then(() => { while (todo.length && todo[0][0] <= t + 1e-6) todo.shift()[1](s, t); all(s, t); s.update(0.016); ctx.resume() })
     const buf = await ctx.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1), f = new Float32Array(L.length * 2); for (let i = 0; i < L.length; i++) { f[i * 2] = L[i]; f[i * 2 + 1] = R[i] } const u = new Uint8Array(f.buffer); let bin = ''; for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(bin)
   }, { len, show })

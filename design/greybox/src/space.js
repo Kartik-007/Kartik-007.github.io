@@ -1,7 +1,7 @@
 // Deep space: the black hole and its reflection in his visor, and the asteroid canyon in front of it.
 import * as THREE from 'three'
 import { inkMaterial, inkU, INK_GLSL, LAMP, visitorLight } from './ink.js'
-import { clamp, lerp, rnd, ss, TAU } from './util.js'
+import { clamp, lerp, rnd, ss, TAU, finish } from './util.js'
 
 // ───────────────────────────── The black hole ─────────────────────────────
 
@@ -286,7 +286,8 @@ inkToneV *= mix(.84, 1.08, fract(vSeed * 7.31)); inkLight *= mix(1., .16, smooth
  * A passage between two walls of asteroids along -z, starting at the group's origin. The masses stand in clusters, so there is always
  * open sky between the near ones and the next. update(t, dt, you): `you` is the visitor's light in the group's own space.
  */
-export function makeCanyon({ length = 900, radius = 34, seed = 1 } = {}) {
+export const makeCanyon = (o) => finish(canyonParts(o))
+export function* canyonParts({ length = 900, radius = 34, seed = 1 } = {}) {
   const group = new THREE.Group(), lights = new THREE.Group(), R = (i) => rnd(seed * 13.7 + i * 1.91), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), m = new THREE.Matrix4(), inv = new THREE.Matrix4()
   const sun = (power, ...at) => { const l = new THREE.DirectionalLight(0xffffff, power); l.position.set(...at); lights.add(l, l.target) }
   sun(3.1, -0.22, 1, 0.55); sun(1.15, 0.12, 0.1, 1); sun(0.8, 0.1, 0.3, -1); lights.add(new THREE.AmbientLight(0xffffff, 0.12)) // from above, from behind the viewer, from the hole
@@ -312,7 +313,8 @@ export function makeCanyon({ length = 900, radius = 34, seed = 1 } = {}) {
   const batch = (geo, n) => { const g = geo.clone(), im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage)); im.frustumCulled = false; im.count = 0; group.add(im)
     im.first = new THREE.InstancedMesh(g, bare, 1); im.first.instanceMatrix = im.instanceMatrix; im.first.frustumCulled = false; im.first.renderOrder = -2; group.add(im.first); return im } // depth first, so hidden rock is never inked
 
-  const LEVELS = [26, 12, 7, 3], sets = shapes.map((make, i) => { const nb = big.filter((b) => b.shape === i).length, nl = loose.filter((b) => b.shape === i).length; return [batch(make(LEVELS[0]), Math.max(1, nb)), batch(make(LEVELS[1]), nb + nl + 1), batch(make(LEVELS[2]), Math.max(1, nl)), batch(make(LEVELS[3]), Math.max(1, nl))] })
+  const LEVELS = [26, 12, 7, 3], sets = []
+  for (let i = 0; i < shapes.length; i++) { const make = shapes[i], nb = big.filter((b) => b.shape === i).length, nl = loose.filter((b) => b.shape === i).length, set = []; for (const [k, n] of [Math.max(1, nb), nb + nl + 1, Math.max(1, nl), Math.max(1, nl)].entries()) { yield; set.push(batch(make(LEVELS[k]), n)) } sets.push(set) }
   let camera = null; for (const s of sets) for (const im of s) im.onBeforeRender = (r, sce, cam) => { camera = cam }
   const add = (im, mm, sd) => { im.setMatrixAt(im.count, mm); im.geometry.attributes.aSeed.array[im.count++] = sd }
 

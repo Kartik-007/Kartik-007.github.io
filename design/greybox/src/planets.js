@@ -1,7 +1,7 @@
 // The two worlds you can fly to. Earth: dark hatched sea, pale land with real coasts, city lights at night. The years: a pale shallow sea ringed like the dial of a watch.
 import * as THREE from 'three'
 import { inkU, INK_GLSL } from './ink.js'
-import { clamp, rnd, TAU } from './util.js'
+import { clamp, rnd, TAU, slice } from './util.js'
 
 // ───────────────────────────── The map, by hand ─────────────────────────────
 // Every line is a run of "longitude latitude" pairs in degrees. Coasts get their small bays from `crinkle`, so far-off coasts are sparse and the American north-east is close to true.
@@ -192,7 +192,7 @@ function strandsOfCloud() {
  * One map as distances in degrees. r: how far inland (+) or out at sea (-). g: how far from a mountain crest. b: how far along that crest. a: how far outside a cloud, or on the fine map a river.
  * Distances stay smooth between the points of the picture, so an edge drawn from them is sharp at any size.
  */
-function bakeMap(x0, y0, x1, y1, W, H, reach, { least, clouds = false, rivers = false }) {
+function* bakeMap(t, x0, y0, x1, y1, W, H, reach, { least, clouds = false, rivers = false }) {
   const N = W * H, dx = (x1 - x0) / W, dy = (y1 - y0) / H, wrap = x1 - x0 > 359, sea = new Float32Array(N).fill(reach * reach), land = new Uint8Array(N), crest = new Float32Array(N).fill(81), along = new Float32Array(N), sky = new Float32Array(N).fill(rivers ? 0.3 : 1.3)
   const cosAt = new Float32Array(H); for (let j = 0; j < H; j++) cosAt[j] = Math.max(0.03, Math.cos((y0 + (j + 0.5) * dy) * 0.0174533))
   /** Calls put(index, squared distance, how far along 0..1) for every point near a segment. */
@@ -204,23 +204,25 @@ function bakeMap(x0, y0, x1, y1, W, H, reach, { least, clouds = false, rivers = 
     }
   }
   const toSea = (i, d) => { if (d < sea[i]) sea[i] = d }
-  const shape = (pts, v) => {
+  const shape = function* (pts, v) {
     let seen = wrap; if (!wrap) { let a = 999, b = -999, c = 999, d = -999; for (const [x, y] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y) } seen = b > x0 - 3 && a < x1 + 3 && d > y0 - 3 && c < y1 + 3 } if (!seen) return
     const p = crinkle(pts, least, 0.42, true, wrap ? null : [x0 - 3, y0 - 3, x1 + 3, y1 + 3]), rows = new Map(), n = p.length
     for (let k = 0; k < n; k++) {
-      const [ax, ay] = p[k], [bx, by] = p[(k + 1) % n]; if (Math.min(ay, by) > -90 && !(Math.abs(ax) === 180 && Math.abs(bx) === 180 && ay < -60) && (wrap || (Math.max(ax, bx) > x0 - reach * 2 && Math.min(ax, bx) < x1 + reach * 2))) near(ax, ay, bx, by, reach, toSea)
+      const [ax, ay] = p[k], [bx, by] = p[(k + 1) % n]; if (Math.min(ay, by) > -90 && !(Math.abs(ax) === 180 && Math.abs(bx) === 180 && ay < -60) && (wrap || (Math.max(ax, bx) > x0 - reach * 2 && Math.min(ax, bx) < x1 + reach * 2))) near(ax, ay, bx, by, reach, toSea); if (k % 24 === 0) yield
       if (ay === by) continue; const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - y0) / dy - 0.5)), j1 = Math.min(H - 1, Math.ceil((Math.max(ay, by) - y0) / dy - 0.5) - 1); for (let j = j0; j <= j1; j++) { const y = y0 + (j + 0.5) * dy; let r = rows.get(j); if (!r) rows.set(j, (r = [])); r.push(ax + ((bx - ax) * (y - ay)) / (by - ay)) }
     }
     for (const [j, r] of rows) { r.sort((a, b) => a - b); for (let k = 0; k + 1 < r.length; k += 2) { let a = Math.ceil((r[k] - x0) / dx - 0.5), b = Math.ceil((r[k + 1] - x0) / dx - 0.5); if (!wrap) { a = Math.max(0, a); b = Math.min(W, b) } for (let i = a; i < b; i++) land[j * W + (wrap ? ((i % W) + W) % W : i)] = v } }
   }
-  for (const p of LAND) shape(p, 1); for (const p of WATER) shape(p, 0)
-  for (let i = 0; i < N; i++) sea[i] = land[i] ? Math.sqrt(sea[i]) : -Math.sqrt(sea[i])
-  if (rivers) for (const s of RIVERS) { const p = crinkle(run(s), least, 0.5, false); for (let k = 0; k + 1 < p.length; k++) { const w = 0.05 * (1 - (0.6 * k) / p.length); near(...p[k], ...p[k + 1], 0.3, (i, d) => { const v = Math.sqrt(d) - w; if (v < sky[i]) sky[i] = v }) } }
-  let base = 0; for (const s of RIDGES) { const p = crinkle(run(s), 1.2, 0.35, false); for (let k = 0; k + 1 < p.length; k++) { const [ax, ay] = p[k], [bx, by] = p[k + 1], l = Math.hypot((bx - ax) * Math.cos(ay * 0.01745), by - ay), from = base; near(ax, ay, bx, by, 3, (i, d, t) => { if (d < crest[i]) { crest[i] = d; along[i] = from + t * l } }); base += l } }
-  if (clouds) for (const { pts, w } of strandsOfCloud()) { const n = pts.length - 1; for (let k = 0; k < n; k++) near(...pts[k], ...pts[k + 1], w + 1.3, (i, d, t) => { const f = (k + t) / n, v = Math.sqrt(d) - w * Math.sin(Math.PI * (0.06 + 0.88 * f)) ** 0.7; if (v < sky[i]) sky[i] = v }) }
-  const px = new Uint16Array(N * 4), half = THREE.DataUtils.toHalfFloat; for (let i = 0, o = 0; i < N; i++, o += 4) { px[o] = half(sea[i]); if (crest[i] < 80) { px[o + 1] = half(Math.sqrt(crest[i])); px[o + 2] = half(along[i]) } else px[o + 1] = 0x4880; if (clouds || rivers) px[o + 3] = half(sky[i]) }
-  const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; if (wrap) t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t
+  for (const p of LAND) yield* shape(p, 1); for (const p of WATER) yield* shape(p, 0)
+  yield; for (let i = 0; i < N; i++) sea[i] = land[i] ? Math.sqrt(sea[i]) : -Math.sqrt(sea[i])
+  yield; if (rivers) for (const s of RIVERS) { const p = crinkle(run(s), least, 0.5, false); for (let k = 0; k + 1 < p.length; k++) { const w = 0.05 * (1 - (0.6 * k) / p.length); near(...p[k], ...p[k + 1], 0.3, (i, d) => { const v = Math.sqrt(d) - w; if (v < sky[i]) sky[i] = v }) } }
+  yield; let base = 0; for (const s of RIDGES) { yield; const p = crinkle(run(s), 1.2, 0.35, false); for (let k = 0; k + 1 < p.length; k++) { const [ax, ay] = p[k], [bx, by] = p[k + 1], l = Math.hypot((bx - ax) * Math.cos(ay * 0.01745), by - ay), from = base; near(ax, ay, bx, by, 3, (i, d, t) => { if (d < crest[i]) { crest[i] = d; along[i] = from + t * l } }); base += l } }
+  if (clouds) for (const { pts, w } of strandsOfCloud()) { yield; const n = pts.length - 1; for (let k = 0; k < n; k++) near(...pts[k], ...pts[k + 1], w + 1.3, (i, d, t) => { const f = (k + t) / n, v = Math.sqrt(d) - w * Math.sin(Math.PI * (0.06 + 0.88 * f)) ** 0.7; if (v < sky[i]) sky[i] = v }) }
+  yield; const px = t.image.data, half = THREE.DataUtils.toHalfFloat; for (let i = 0, o = 0; i < N; i++, o += 4) { if (i % 65536 === 0) yield; px[o] = half(sea[i]); if (crest[i] < 80) { px[o + 1] = half(Math.sqrt(crest[i])); px[o + 2] = half(along[i]) } else px[o + 1] = 0x4880; if (clouds || rivers) px[o + 3] = half(sky[i]) }
+  t.needsUpdate = true
 }
+/** An empty picture for bakeMap to fill. */
+function mapSheet(W, H, wrap) { const t = new THREE.DataTexture(new Uint16Array(W * H * 4), W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; if (wrap) t.wrapS = THREE.RepeatWrapping; return t }
 
 // ───────────────────────────── What both worlds share ─────────────────────────────
 // Both balls write alpha 0, which tells InkView to leave out its outline: they draw their own edge, which stays steady when they are tiny or huge.
@@ -275,7 +277,8 @@ function aimAt(mesh, from, north, to, up) {
  * moonAt: where the Moon stands, in world directions and Earth radii; face() puts it up and to the left of whoever it faces. moon: its mesh, to hide or move.
  */
 export function makeEarth() {
-  const own = { tMap: { value: bakeMap(-180, -90, 180, 90, 1792, 896, 2.1, { least: 0.6, clouds: true }) }, tFine: { value: bakeMap(...FINE, 1408, 896, 0.75, { least: 0.12, rivers: true }) }, uFine: { value: new THREE.Vector4(...FINE) }, uTurn: { value: 0 } }
+  const wide = mapSheet(1792, 896, true), near = mapSheet(1408, 896), maps = (function* () { yield* bakeMap(wide, -180, -90, 180, 90, 1792, 896, 2.1, { least: 0.6, clouds: true }); yield* bakeMap(near, ...FINE, 1408, 896, 0.75, { least: 0.12, rivers: true }) })() // drawn a little at a time: see ready() below
+  const own = { tMap: { value: wide }, tFine: { value: near }, uFine: { value: new THREE.Vector4(...FINE) }, uTurn: { value: 0 } }
   const { u, mat, mesh, add } = world(own, 224)
   mesh.material = mat({ vertexShader: GROW, fragmentShader: /* glsl */ `uniform sampler2D tMap, tFine; uniform vec4 uFine; uniform float uTurn;
 void main(){
@@ -328,6 +331,8 @@ void main(){ float c = cos(uTurn), t = sin(uTurn); vec3 p = vec3(c * position.x 
 void main(){ vec3 p = normalize(vP); float px = length(fwidth(p)), pit = 0.; for (int i = 0; i < 2; i++) { float k = i == 0 ? 2.6 : 5.5; vec3 q = p * k + float(i) * 7.3, c = floor(q); vec3 o = vec3(h3(c), h3(c + 17.), h3(c + 41.)) * .4 + .3; float r = length(q - c - o), R = .16 + .16 * h3(c + 5.); pit = max(pit, smoothstep(px * k * 1.4, 0., abs(r - R)) * step(length(c + o) - k, 1.) * smoothstep(.09, .03, px * k)); }
   float sea = step(.55, n3(p * 2.1 + 4.)); gl_FragColor = vec4(inkTone(clamp(dot(normalize(vN), uSun) * 1.15, 0., 1.), p, p, vec3(.3, 1., .2), .95 - .25 * sea) * (1. - .85 * pit) * (1. - uMist), 1.); }` }), -3), inv = new THREE.Quaternion()
   const earth = {
+    /** Draws the maps, a few milliseconds at a time. Until then the globe is blank, so call it before anyone is in space. */
+    ready: () => slice(maps),
     mesh, u, moon, moonAt: new THREE.Vector3(), sway: 0.16, turn: 0,
     face(to, { lon = -74, lat = 40.7, up = new THREE.Vector3(0, 1, 0) } = {}) { aimAt(mesh, spot(lon, lat), new THREE.Vector3(0, 1, 0), to, up); const z = to.clone().normalize(), x = up.clone().cross(z).normalize(); earth.moonAt.copy(x).multiplyScalar(-1.4).addScaledVector(z.cross(x), 0.95); moon.visible = true; return earth },
     /** For Earth as the ground under the visitor: New York lies `ahead` radians in front of the point right below, north away from them. Hides the Moon. `forward`: the way they look, level. */
