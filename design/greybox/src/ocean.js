@@ -16,6 +16,8 @@ const along = (k) => {
 const secs = along(1), metres = along(2)
 /** Metres he has walked by month m, and how fast months pass there: 1 is the ordinary speed. */
 export const walkTo = (m) => metres(Math.max(0, m)), rate = (m) => 1 / (5.5 * secs(Math.max(0, m), true))
+/** The most months a second he can be wound through month m: a turn a second where there is little to see, slower beside a scene, and never faster than he can run. */
+export const fastest = (m) => Math.min(12, 12 * rate(m), 5 / metres(Math.max(0, m), true))
 /** Where the sun stands by itself in month m, across the screen (-1 to 1) and up it: over his shoulder for university, on the left while he asks his question, on the side the teams walk towards at the end. */
 export const sunAt = (m) => [lerp(lerp(0.14, -0.42, ss(46, 48, m)), 0.56, ss(69, 72, m)), lerp(0.37, 0.32, ss(46, 48, m))]
 /** The month reached after holding for so many seconds. */
@@ -138,14 +140,18 @@ const K = new THREE.Vector3()
 export class Ocean {
   constructor() {
     const g = this.group = new THREE.Group(), pool = this.pool = new Pool(), four = () => new THREE.Vector4(); this.legs = [0, 1].map(() => ({ x: 0, z: 0, y: -DEPTH, depth: 0, down: true, drip: 0, on: false })); this.time = 0; this.seed = 1
-    this.u = { uT: { value: 0 }, uDay: { value: 1 }, uFar: { value: 90 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uYou: { value: new THREE.Vector3() }, uYouPower: { value: 0 }, uMe: { value: new THREE.Vector3() }, tS: { value: null }, tD: { value: null }, uRem: pool.du.uRem, uWin: { value: pool.win }, uLeg: { value: [four(), four()] }, ...inkU }
+    this.u = { uT: { value: 0 }, uDay: { value: 1 }, uFar: { value: 90 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uYou: { value: new THREE.Vector3() }, uYouPower: { value: 0 }, uMe: { value: new THREE.Vector3() }, tS: { value: null }, tD: { value: null }, uRace: { value: 0 }, uYear: { value: 0 }, uRem: pool.du.uRem, uWin: { value: pool.win }, uLeg: { value: [four(), four()] }, ...inkU }
     this.sea = new THREE.Mesh(fan(), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: SEA_V, fragmentShader: SEA_F })); this.sea.frustumCulled = false; g.add(this.sea); this.drops = new Drops(this.u.uDay); g.add(this.drops.mesh); this.land = (x, z, size, v) => this.pool.hit(x, z, 0.085, clamp(v * size * 9, -0.9, 0))
     // Sky: engraved lines, brighter round the sun.
     const full = new THREE.BufferGeometry(); full.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))
     this.sky = new THREE.Mesh(full, new THREE.ShaderMaterial({ depthWrite: false, transparent: true, uniforms: this.u, vertexShader: 'varying vec3 vD; void main(){ vD = transpose(mat3(viewMatrix)) * vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.); gl_Position = vec4(position.xy, .999999, 1.); }',
-      fragmentShader: `${INK_GLSL} uniform float uDay; uniform vec3 uSun, uFog; varying vec3 vD; void main(){ vec3 d = normalize(vD); float s = max(dot(d, uSun), 0.), up = max(d.y, 0.);
+      fragmentShader: `${INK_GLSL} uniform float uDay, uRace, uYear; uniform vec3 uSun, uFog; varying vec3 vD; void main(){ vec3 d = normalize(vD); float s = max(dot(d, uSun), 0.), up = max(d.y, 0.);
         float L = uDay * (.27 + .3 * pow(s, 9.) + .6 * pow(s, 90.)) - up * .3 * uDay; vec3 c = inkTone(clamp(L, 0., 1.), d * 90., vec3(0., 0., 1.), vec3(.03, 1., .05), 1.) * smoothstep(.0, .12, uDay);
-        c *= mix(vec3(1.), vec3(1., .62, .3), pow(s, 14.) * .85); c = mix(uFog, c, smoothstep(.0, .1, d.y)); gl_FragColor = vec4(c, smoothstep(-.02, .0, d.y + .02)); }` })); this.sky.renderOrder = -10; this.sky.frustumCulled = false; g.add(this.sky)
+        c *= mix(vec3(1.), vec3(1., .62, .3), pow(s, 14.) * .85); c = mix(uFog, c, smoothstep(.0, .1, d.y));
+        if (uRace > .01 && d.y > 0.) { // time racing: one thin path of the sun for each day, as a camera left open for months sees them. They climb towards summer, sink towards winter, and break where a day was cloudy
+          float x = d.x / max(-d.z, .2), e = d.y + .13 * x * x, q = e * 120., day = floor(q), px = max(fwidth(e) * 120., 1e-3), n = n3(vec3(x * 2.2 + day * 3.7, day * 1.9, 0.)), high = .25 - .11 * cos(uYear), off = (e - high) / .055;
+          float ink = smoothstep(.16 + px, .16 - px * .3, abs(q - day - .5)) * smoothstep(.36, .5, n) * exp(-off * off) * smoothstep(.0, .03, d.y); c = mix(c, vec3(1., .62, .3) * mix(.62, 1., n), ink * uRace * .8); }
+        gl_FragColor = vec4(c, smoothstep(-.02, .0, d.y + .02)); }` })); this.sky.renderOrder = -10; this.sky.frustumCulled = false; g.add(this.sky)
     this.stars = starPoints(1600, 2300, 1.5, 5); this.stars.renderOrder = -11; g.add(this.stars)
     this.sun = new THREE.DirectionalLight(0xffffff, 2.4); this.fill = new THREE.AmbientLight(0xffffff, 0.3); g.add(this.sun, this.sun.target, this.fill)
     this.key = new THREE.DirectionalLight(0xffffff, 0); this.key.position.set(-7, 9, 13); g.add(this.key, this.key.target) // from behind the camera, for the scenes beside him. Scenes bring no lights of their own: one that came and went would make every shader be written again
@@ -153,10 +159,10 @@ export class Ocean {
   /** Still water. */
   reset() { this.pool.fresh = true; this.pool.rem = 0; this.pool.u.uHits.value = 0; this.drops.n = 0; for (const l of this.legs) { l.on = false; l.drip = 0 } }
   rand() { return rnd(this.seed = (this.seed + 1) % 9973) }
-  /** Light and sky. sun: direction to it. you, power: the visitor's light when it is down at the water. eye: camera position. */
-  update(t, dt, { sun, day = 1, you, power = 0, far = 90, fog, eye }) {
-    const u = this.u; u.uT.value = t; u.uSun.value.copy(sun); u.uDay.value = day; u.uFar.value = far; u.uFog.value.setScalar(fog); u.uYou.value.copy(you); u.uYouPower.value = power
-    this.sun.position.copy(sun).multiplyScalar(80); this.sun.intensity = 2.7 * Math.max(0.05, day); this.fill.intensity = 0.12 + 0.3 * day; this.key.intensity = lerp(0.8, 2.5, ss(0, 0.45, day)); this.stars.material.uniforms.uA.value = 1 - day; this.stars.position.z = eye.z; this.sea.position.set(eye.x, 0, eye.z)
+  /** Light and sky. race: 0 to 1, how fast time is passing. year: where in the year it is, as an angle from midwinter. sun: direction to it. you, power: the visitor's light when it is down at the water. eye: camera position. */
+  update(t, dt, { sun, day = 1, you, power = 0, far = 90, fog, eye, race = 0, year = 0 }) {
+    const u = this.u; u.uT.value = t; u.uSun.value.copy(sun); u.uDay.value = day; u.uFar.value = far; u.uFog.value.setScalar(fog); u.uYou.value.copy(you); u.uYouPower.value = power; u.uRace.value = race; u.uYear.value = year; this.stars.rotation.z = -year * 0.25 // the stars wheel with the years
+    this.sun.position.copy(sun).multiplyScalar(80); this.sun.intensity = 2.7 * Math.max(0.05, day); this.fill.intensity = 0.2 + 0.22 * day; this.key.intensity = lerp(1.35, 2.5, ss(0, 0.45, day)); this.stars.material.uniforms.uA.value = 1 - day; this.stars.position.z = eye.z; this.sea.position.set(eye.x, 0, eye.z)
   }
   /** The visitor's light touching the water: v m/s, away metres from the camera, where it has to be bigger to be seen. */
   touch(x, z, v, away = 6) { this.pool.hit(x, z, 0.16 + away * 0.016, -v); for (let i = Math.round(v * 2.5); i > 0; i--) { const a = this.rand() * TAU, o = 0.4 + this.rand() * 0.7; this.drops.add(x, 0.03, z, Math.cos(a) * o, 1 + this.rand() * 1.4, Math.sin(a) * o, 0.012 + 0.016 * this.rand()) } }

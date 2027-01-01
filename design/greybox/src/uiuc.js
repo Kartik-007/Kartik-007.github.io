@@ -11,9 +11,9 @@ export const GRADUATES = 42.5, LEAVES = 46.3
 /** Where the middle of the campus is in the sea. The camera stands at the same x while he walks past. */
 export const CAMPUS = { x: -3.8, z: -5.1 }
 /** 0 to 1: how much snow lies, how much leaf the trees have, how fast leaves fall. */
-const between = (m, a, b, c, d) => ss(a, b, m) * (1 - ss(c, d, m)) // one autumn, one winter and one spring stand for all four years
-export const snowAt = (m) => between(m, 10, 13.5, 20, 23.5)
-const leafAt = (m) => 1 - between(m, 6, 12, 21.5, 28), fallAt = (m) => between(m, 0.5, 4, 9, 13)
+const between = (m, a, b, c, d) => ss(a, b, m) * (1 - ss(c, d, m)), yearly = (m, ...k) => between(m % 12, ...k) * (1 - ss(25.5, 27, m)) // every year he studies has its own autumn, winter and spring, so one turn of the light is one round of them. He graduates in the green
+export const snowAt = (m) => yearly(m, 3, 4.4, 7, 8.4)
+const leafAt = (m) => 1 - yearly(m, 1.8, 3.8, 7.8, 10), fallAt = (m) => yearly(m, 0.9, 2.2, 3.4, 4.6)
 
 // ---------- the Alma Mater ----------
 function almaMater() {
