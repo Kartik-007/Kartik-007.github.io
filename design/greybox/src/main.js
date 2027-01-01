@@ -26,7 +26,7 @@ import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, camer
 import { makeCoach } from './coach.js'
 import { makeTeller } from './teller.js'
 import { makeDoorway } from './doorway.js'
-import { READS, JOBS, LINES, LESSONS, MONTHS, monthName, PROJECTS, HOLD, CHAPTERS, NOTES, PAGE } from './story.js'
+import { READS, JOBS, LINES, LESSONS, MONTHS, monthName, PROJECTS, HOLD, PAGE } from './story.js'
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -106,7 +106,6 @@ const teller = makeTeller($('line'), LINES.dark), say = (text, cut) => teller.sa
 const coach = makeCoach({ root: $('coach'), lessons: LESSONS, I, line: teller })
 const doorway = makeDoorway({ renderer, root: $('labels'), bar: document.querySelector('.top'), I, camera, fig, coach, score, calm }) // the way back out of a room, and out of the years
 const early = () => now === 'room' && !['window', 'shelf', 'exit'].includes(ch.stage) // the dark opening: no map yet
-$('n-teach').onclick = () => { coach.forget(); $('notes-btn').click(); jump('room') }
 const about = (id) => (id === 'hold' ? HOLD : PROJECTS[id]) // the words for a door, a crate or a room
 const card = makeCard($('labels'), (id, down) => named(ship.gates.find((g) => g.id === id), down))
 const signs = makeSigns($('labels'), (id, down) => (id === 'window' ? now === 'room' && (ch.going = true) : named(PLACES.find((p) => p.id === id), down)))
@@ -118,9 +117,6 @@ const named = (w, down) => { if (now !== 'ship' || ch.trip) return; if (!down) {
 const pick = (g) => { if (now === 'ship' && !ch.trip && ch.to !== g) { ch.to = g; ch.in = false; ch.lock = null; coach.again('faster'); score.whoosh(0.2) } } // clicked: he goes there by himself, right through a door
 const atShip = () => P.distanceTo(SHIP) < 165 // near enough for its doors to come first
 const PART = { climb: 'city', letgo: 'canyon', inside: 'ship' } // which place on the map a scene without one of its own belongs to
-function mark(id) {
-  const n = NOTES[id]; if (n) { $('n-title').textContent = { climb: 'Leaving Earth', inside: 'Inside a project' }[id] || CHAPTERS.find((c) => c.id === id).name; $('n-play').textContent = n.play; $('n-later').textContent = n.later; $('n-judge').textContent = n.judge }
-}
 
 // ---------------------------------------------------------------- camera
 const cam = { p: V(), l: V(), up: V(0, 1, 0), fov: 42 }, eye = { p: V(), l: V(), up: V(0, 1, 0), fov: 42 }
@@ -135,7 +131,7 @@ let T = 0, clockT = 0, now = 'room', ch = {}
 const seen = new Set()
 /** Which parts of the second scene are on stage: 'sea' or 'space'. */
 function stageB(which) { const sp = which === 'space'; put(B); ocean.group.visible = !sp; dust.points.visible = ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = canyon.group.visible = canyon.lights.visible = sp; before = sp ? drawHole : null; renderer.shadowMap.autoUpdate = false }
-function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = document.body.dataset.at = id; document.body.classList.remove('cruise', 'docked'); ch = { t: 0 }; fig.visor.material = ['canyon', 'letgo'].includes(id) ? hole.visorMaterial : plainVisor; mark(id); hideLabels(); coach.clear(); doorway.hide(); fig.root.visible = true; C[id].enter(data) }
+function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = document.body.dataset.at = id; document.body.classList.remove('cruise', 'docked'); ch = { t: 0 }; fig.visor.material = ['canyon', 'letgo'].includes(id) ? hole.visorMaterial : plainVisor; hideLabels(); coach.clear(); doorway.hide(); fig.root.visible = true; C[id].enter(data) }
 let jumping = false, paused = false
 async function jump(id, data = { jumped: true }) {
   if (jumping) return; jumping = true; closeSheets(); veilTo(1, 9); await sleep(420); while (!ready || (data.id && !worldOf(data.id))) await sleep(60); if (data.id) await worldOf(data.id).ready // a room may still be building
@@ -612,7 +608,7 @@ $('map-btn').innerHTML = `${chart()}<b>Map</b>`
 mapBtn.addEventListener('pointerdown', (e) => { aim(e); I.touch = e.pointerType === 'touch'; mapHeld = false; clearTimeout(mapTimer); mapTimer = setTimeout(() => { mapHeld = I.hold = true }, 280) })
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => clearTimeout(mapTimer), true)
 function openMap() {
-  if (!map || map.isOpen || jumping) return; score.start(); $('notes').hidden = true; $('notes-btn').setAttribute('aria-pressed', false); I.hold = false; I.keys = {}; hideLabels(); paused = mapped = true; $('map-btn').setAttribute('aria-expanded', true); 
+  if (!map || map.isOpen || jumping) return; score.start(); I.hold = false; I.keys = {}; hideLabels(); paused = mapped = true; $('map-btn').setAttribute('aria-expanded', true); 
   const been = new Set(seen); if (!seen.has('near') && !rooms.size) been.delete('ship') // the scene is called 'ship' for all of space, so what counts is having been close
   map.open({ at: now === 'ship' && !atShip() ? 'space' : PART[now] || now, room: now === 'inside' ? backTo.id : null, seen: been, rooms })
 }
@@ -634,7 +630,6 @@ function showSound() { // the label says what is true now, and the bars move wit
   if (on) score.meter.getFloatTimeDomainData(wave)
   bars.forEach((b, i) => { let top = 0; if (on) for (let k = i * 64; k < i * 64 + 64; k++) top = Math.max(top, Math.abs(wave[k])); heights[i] = Math.max(top, heights[i] * 0.93); b.style.transform = `scaleY(${clamp(0.15 + 1.6 * Math.sqrt(heights[i]), 0.15, 1).toFixed(2)})` })
 }
-$('notes-btn').onclick = () => { const n = $('notes'); n.hidden = !n.hidden; $('notes-btn').setAttribute('aria-pressed', !n.hidden); $('notes-btn').blur() }
 function closeSheets() { $('facts').hidden = $('end').hidden = true; paused = false; score.mute(score.muted) }
 const openFacts = () => { $('facts').hidden = false; paused = true; if (score.ctx) score.master.gain.setTargetAtTime(0, score.ctx.currentTime, 0.2); $('f-close').focus() }
 $('facts-btn').onclick = $('e-facts').onclick = openFacts; $('f-close').onclick = () => { $('facts').hidden = true; paused = false; score.mute(score.muted) }
@@ -660,7 +655,7 @@ function step(dt) {
 const shade = room.shades(renderer, fig, [youRoom.light, room.lamp.light, room.moon, room.flashLight]) // the first one moves; the others stay where they are
 const draw = () => { shade();; if (scene === A && city) city.through(camera, room.opening(camera)); view.render(scene, camera, before) }
 function loop(t) {
-  requestAnimationFrame(loop); body.classList.toggle('quiet', performance.now() - stirred > 3000 && !paused && !body.classList.contains('choosing') && $('notes').hidden); spark.update(t / 1000, { hold: I.hold, over: cursor.classList.contains('on') || (!I.hold && mapBtn.matches(':hover')) }); if (!pace.frame(t)) return; showSound(); { const off = early() || now === 'letgo' || now === 'home'; /* and none in the ending, which plays through */ if ($('map-btn').hidden !== off) $('map-btn').hidden = off } if (paused || window.__hold) return; pace.begin(); step(pace.dt); if (lit) draw(); pace.end()
+  requestAnimationFrame(loop); body.classList.toggle('quiet', performance.now() - stirred > 3000 && !paused && !body.classList.contains('choosing')); spark.update(t / 1000, { hold: I.hold, over: cursor.classList.contains('on') || (!I.hold && mapBtn.matches(':hover')) }); if (!pace.frame(t)) return; showSound(); { const off = early() || now === 'letgo' || now === 'home'; /* and none in the ending, which plays through */ if ($('map-btn').hidden !== off) $('map-btn').hidden = off } if (paused || window.__hold) return; pace.begin(); step(pace.dt); if (lit) draw(); pace.end()
 }
 fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.compile(A, camera).finally(() => { lit = true }); requestAnimationFrame(loop)
 ;(async () => {

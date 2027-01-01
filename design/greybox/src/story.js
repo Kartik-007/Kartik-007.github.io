@@ -1,4 +1,4 @@
-// Every word on screen, the facts, and the notes for whoever is judging this version. Draft copy.
+// Every word on screen, and the facts.
 // He tells it himself, looking back, to the light. "You" is always the visitor. The question asked at the window is answered at the very end. The whole script, with how to read it: ../script-narration.md
 export const LINES = {
   dark: 'Put your headphones on.', heard: 'I was asleep when you knocked.',
@@ -46,19 +46,6 @@ export const PROJECTS = {
   superintelligence: { line: 'AI agents that share what they know and give each other jobs.', name: 'Superintelligence', kind: 'One brain for every AI agent', text: 'AI agents from different companies share one brain. They know the same things, and give each other jobs.', note: 'Not public yet' },
 }
 export const HOLD = { name: 'The hold', kind: 'Smaller things I built', line: 'Everything smaller, one crate each.' }
-export const CHAPTERS = [
-  { id: 'room', name: 'The room' }, { id: 'city', name: 'New York' }, { id: 'ship', name: 'The ship' }, { id: 'water', name: 'The years' }, { id: 'canyon', name: 'The edge' }, { id: 'home', name: 'The knock' },
-]
-export const NOTES = {
-  room: { play: 'Knock on different things. Each material sounds different. Your rhythm becomes the melody for the rest of the film. Then look around: the books, ball, plant, lamp and screen all answer. At the shelf, click anywhere off the books to come back.', later: 'More of your favourite books on the shelf. The bed is still a guess.', judge: 'Do you want to touch things? Can you see that he’s curious?' },
-  city: { play: 'Fly anywhere. Windows wake up as you pass. There is nothing else to do here: this is where you learn to fly. To move on, point up and hold, from anywhere.', later: 'The full detail of your Christmas map, redrawn in this style.', judge: 'Do you feel in control? Is it fun to just fly?' },
-  climb: { play: 'The snow stops, falls upwards, and becomes the stars.', later: 'More time looking down at the city.', judge: 'Does the snow turning into stars land without being explained?' },
-  water: { play: 'He stands still until you make time pass. Circle your cursor and the years go by: one turn is one year, and the other way takes them back. Your light is the sun. Press and hold, and time runs by itself, his whole career in under 20 seconds. The wheel and the arrow keys work too. Stop anywhere and he stands and waits. The round door marked Exit, in the lower right, goes straight to space.', later: 'Finer drawing in each scene, once the order and pace are settled.', judge: 'Can a stranger say what he did at each place after one fast pass?' },
-  ship: { play: 'Point at a place and hold, and you fly there. Earth is below, the ship with his projects on the left, the years of his career on the right, and the black hole ahead starts the ending. He slows down by himself near the ship, and the nearest door opens. Clicking a name works too, but it’s never quicker. Arrows at the edge show what’s out of sight. The map at the bottom goes anywhere: Space is this view from above Earth, and the ship, the years and the black hole branch off from it. Each place you visit adds a part to the music and lights up on the ship.', later: 'More rooms as you build more things.', judge: 'Do you feel free without feeling lost?' },
-  inside: { play: 'Move your light around. Each world shows what the project does. The hold has the smaller ones: point at a crate, then press to go inside it. The round door marked Exit, in the upper left, is the way you came in, with the place behind it showing through: click it to fly back out.', later: 'The real app running inside its world, where that’s possible.', judge: 'Do you get what the project does before reading? Do you know how to get out without being told?' },
-  canyon: { play: 'You both fall, faster if you hold. At the edge he can go no further and you can, so you let go of him: lift your finger if you were holding, click if you weren’t. Leave it alone and it happens by itself.', later: 'Your verdict on the pace.', judge: 'Did it hurt a little to let go?' },
-  home: { play: 'You are behind his screen. Knock three times.', later: 'If you like, real footage of you looking up.', judge: 'Did you see that the first knock came from here, and that the last one is for you?' },
-}
 // The plain page behind "Skip the film", top to bottom. line: always there, one sentence. more: opens on a click. links: [words, address].
 export const PAGE = {
   intro: ['I’m an AI engineer in New York, building agents at Deloitte.', 'On my own, I start with problems I run into myself. If something gets in my way, it’s probably in other people’s way too, so I build the fix for all of us.'],
