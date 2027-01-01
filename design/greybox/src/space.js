@@ -287,8 +287,9 @@ inkToneV *= mix(.84, 1.08, fract(vSeed * 7.31)); inkLight *= mix(1., .16, smooth
  * open sky between the near ones and the next. update(t, dt, you): `you` is the visitor's light in the group's own space.
  */
 export const makeCanyon = (o) => finish(canyonParts(o))
-export function* canyonParts({ length = 900, radius = 34, seed = 1 } = {}) {
-  const group = new THREE.Group(), lights = new THREE.Group(), R = (i) => rnd(seed * 13.7 + i * 1.91), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), m = new THREE.Matrix4(), inv = new THREE.Matrix4()
+/** `canyon` may be handed in with its `group` and `lights`, so that the film can place it before it is built. */
+export function* canyonParts({ length = 900, radius = 34, seed = 1 } = {}, canyon = { group: new THREE.Group(), lights: new THREE.Group() }) {
+  const { group, lights } = canyon, R = (i) => rnd(seed * 13.7 + i * 1.91), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), m = new THREE.Matrix4(), inv = new THREE.Matrix4()
   const sun = (power, ...at) => { const l = new THREE.DirectionalLight(0xffffff, power); l.position.set(...at); lights.add(l, l.target) }
   sun(3.1, -0.22, 1, 0.55); sun(1.15, 0.12, 0.1, 1); sun(0.8, 0.1, 0.3, -1); lights.add(new THREE.AmbientLight(0xffffff, 0.12)) // from above, from behind the viewer, from the hole
   const SHAPES = 7, shapes = Array.from({ length: SHAPES }, (_, i) => rockShape(seed * 10 + i, { flat: [0.8, 0.62, 0.95, 0.7, 0.85, 0.55, 0.9][i] })), mat = rockInk()
@@ -335,7 +336,7 @@ export function* canyonParts({ length = 900, radius = 34, seed = 1 } = {}) {
     for (const s of sets) for (const im of s) { im.instanceMatrix.needsUpdate = true; im.geometry.attributes.aSeed.needsUpdate = true; im.first.count = im.count; im.visible = im.first.visible = im.count > 0 }
   }
   update(0, 0)
-  return { group, lights, update, material: mat, big, loose }
+  return Object.assign(canyon, { update, material: mat, big, loose })
 }
 
 // ───────────────────────────── Demo ─────────────────────────────

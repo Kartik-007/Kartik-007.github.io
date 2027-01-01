@@ -110,8 +110,9 @@ function shipInk(o) {
 const WARM = 'vec3(1., .43, .13)'
 
 export const makeShip = () => finish(shipParts())
-export function* shipParts() {
-  const group = new THREE.Group(), any = { value: 0 }, wins = [], blinks = [], lamps = { value: DOORS.map((d) => new THREE.Vector4(d[1], d[2], d[3] + 1.5, 0)) }
+/** `ship` may be handed in with its `group` and an empty list of `gates`, so that the film can place it before it is built. */
+export function* shipParts(ship = { group: new THREE.Group(), gates: [] }) {
+  const group = ship.group, any = { value: 0 }, wins = [], blinks = [], lamps = { value: DOORS.map((d) => new THREE.Vector4(d[1], d[2], d[3] + 1.5, 0)) }
   // An open door that has been visited throws a little warm light on the hull round it.
   const hull = shipInk({ vertexHead: HEAD, vertexBody: BODY, uniforms: { uLamps: lamps, uAny: any }, fragmentHead: FRAG + 'uniform vec4 uLamps[6]; uniform float uAny;', fragmentBody: `inkToneV = vTone; float warm = 0.; if (uAny > 0.) for (int k = 0; k < 6; k++) { vec3 to = uLamps[k].xyz - vInkP; float r = max(length(to) - 10., 0.); warm += uLamps[k].w * (.35 + .65 * max(dot(normalize(vInkN), normalize(to)), 0.)) / (1. + r * r * .09); } outgoingLight += ${WARM} * warm * 1.1; inkLight += warm * .45;` })
   const K = () => new Kit(), done = (k, mat = hull, shade) => { const m = k.mesh(mat, shade); group.add(m); return m }
@@ -359,7 +360,7 @@ void main(){ v = position.xy * 2.; vK = aK; vOn = aOn; vS = vec2(length(aU), len
     crew = new THREE.Mesh(near, hull); crew.near = near; crew.far = far; group.add(crew)
     const long = V(Math.cos(0.62), 0, Math.sin(0.62)).multiplyScalar(2.6); SOLID.push(cap(STAGE.brain.clone().sub(long), STAGE.brain.clone().add(long), 7.1)); for (const [, q, , up] of CREW) SOLID.push(cap(q.clone().add(V(0, up ? 0 : 1.6, 0)), q.clone().add(V(0, up ? 4 : 5, 0)), 1.7))
   }
-  return { group, gates, update, push, dress, solid: SOLID }
+  ship.gates.push(...gates); return Object.assign(ship, { update, push, dress, solid: SOLID })
 }
 
 // ───────────────────────────── Demo ─────────────────────────────

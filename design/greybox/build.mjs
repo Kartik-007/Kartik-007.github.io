@@ -27,7 +27,7 @@ const gz = readFileSync(packed); gunzipSync(gz)
 // STUBS=figure,room swaps those parts for the plain ones in dev/stubs, to test the story on its own.
 const stubs = new Set((process.env.STUBS || '').split(',').filter(Boolean)), plugins = [{ name: 'stubs', resolveId(id, from) { const n = id.match(/^\.\/(\w+)\.js$/)?.[1]; if (n && stubs.has(n) && from?.includes('/src/')) return join(here, 'dev/stubs', n + '.js') } }]
 const bundle = await rolldown({ input: join(here, 'src/main.js'), plugins, resolve: { alias: { three: join(map, 'node_modules/three/build/three.module.js') } }, logLevel: 'warn' })
-const { output } = await bundle.generate({ format: 'es', minify: true })
+const { output } = await bundle.generate({ format: 'es', minify: true, codeSplitting: false })
 const js = output[0].code.replaceAll('</script', '<\\/script')
 const body = readFileSync(join(here, 'src/page.html'), 'utf8')
 // The music goes last, as plain text: the film is already running while it arrives, and audio.js unpacks it part by part.

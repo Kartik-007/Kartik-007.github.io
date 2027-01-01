@@ -4,22 +4,18 @@ import { InkView, Pace, Warmer, tickInk, inkU, visitorLight } from './ink.js'
 import { Score } from './audio.js'
 import { Ocean, Doors, R0, STEP, DEPTH, Z_END, walkTo, rate, fastest, sunAt } from './ocean.js'
 import { makeCampus, CAMPUS, snowAt } from './uiuc.js'
-import { makeBiz } from './biz.js'
-import { makeAgility } from './agility.js'
-import { makeDeloitte } from './deloitte.js'
 import { makeFigure, readyFigure, strideLength } from './figure.js'
 import { roomParts } from './room.js'
 import { makeCity, makeSnow } from './city.js'
 import { makeHole, canyonParts } from './space.js'
 import { makeEarth, makeYears } from './planets.js'
-import { makeWorlds } from './worlds.js'
 import { sculptures } from './sculpt.js'
 import { shipParts } from './ship.js'
+import { file } from './files.js'
 import { makeEdge } from './edge.js'
 import { makeHome } from './home.js'
 import { makeCursor } from './cursor.js'
 import { makeSigns, makeCard } from './guide.js'
-import { makeMap } from './map.js'
 import { chart } from './brush.js'
 import { clamp, lerp, ss, damp, TAU, slice, breathe } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
@@ -37,7 +33,9 @@ const view = new InkView(renderer), doors = new Doors(renderer), camera = new TH
 const A = new THREE.Scene(), B = new THREE.Scene(); let scene = A, before = null; const pace = new Pace(renderer, view); doors.main = view
 // Built a few milliseconds at a time, so the page answers from the start. Nothing here waits for the network.
 score.ready(); await readyFigure(); const fig = makeFigure(); await breathe(); const room = await slice(roomParts({ reads: READS })); await breathe(); const snow = makeSnow(), ocean = new Ocean(); await breathe()
-const hole = makeHole(renderer), canyon = await slice(canyonParts({ length: 900, radius: 34, seed: 1 })); await breathe(); const ship = await slice(shipParts()); await breathe(); const yearsWorld = makeYears(), earth = makeEarth(); await breathe()
+const hole = makeHole(renderer), canyon = { group: new THREE.Group(), lights: new THREE.Group() }, ship = { group: new THREE.Group(), gates: [] } // only their places for now: nobody sees them before space, so they are built once the room is on screen
+const rocks = canyonParts({ length: 900, radius: 34, seed: 1 }, canyon); rocks.next() // its lights, which the last scene asks about, and where everything stands. The rocks themselves come later
+const yearsWorld = makeYears(), earth = makeEarth(); await breathe()
 let city = null, worlds = null, campus = null, jobs = [], sculpt = null, sculpting = null; const plainVisor = fig.visor.material
 const HOME = V(1745, 60, 690); room.group.position.copy(HOME); room.group.rotation.y = Math.PI / 2; room.group.updateMatrixWorld(true)
 const W = (x, y, z) => room.group.localToWorld(V(x, y, z)), WQ = room.group.quaternion.clone()
@@ -664,9 +662,12 @@ fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.
   await sleep(60); const globe = earth.ready(); city = await makeCity({ slice: 7 }); A.add(city.group); city.set({ you: V(0, -999, 0), power: 0, fade: 0, lights: 1 })
   // Everything is drawn once before it is needed, in small bites, while you are still in the dark room. A different set of lights needs its own shaders, so each set is one look.
   await warm.look(A, camera, [youA]); await warm.look(A, camera, [youRoom]); await warm.look(A, camera, [youRoom, room.group])
+  await slice(rocks); await breathe(); await slice(shipParts(ship)); await breathe()
+  const [{ makeBiz }, { makeAgility }, { makeDeloitte }, { makeWorlds }, { makeMap }] = await Promise.all([import('./biz.js'), import('./agility.js'), import('./deloitte.js'), import('./worlds.js'), import('./map.js')]) // on the site these come as separate files
   campus = await makeCampus({ like: fig, rest: () => warm.rest() }); ocean.group.add(campus.group)
   for (const [make, x, z, from, to] of [[makeBiz, CAMPUS.x, CAMPUS.z, 27.5, 37.2], [makeAgility, -2.3, -12.9, 46.5, 69.4], [makeDeloitte, -2.3, -19.9, 69.8, 1e9]]) { const scene = await make({ like: fig, rest: () => warm.rest() }); scene.group.position.set(x, 0, z); ocean.group.add(scene.group); jobs.push({ scene, from, to }); await warm.rest() } // up from month `from` to month `to`
   worlds = makeWorlds({ levels: (i, k) => score.level(i, k), globe: () => city.globe(), get sculpt() { return sculpt } }); await globe; ready = true; await warm.rest()
+  const drawn = await file('map').catch(() => null); if (drawn) window.MAP = JSON.parse(new TextDecoder().decode(drawn))
   map = makeMap({ root: body, touch: I.touch, onPick: visit, onClose: mapClosed }); sculpting = sculptures().then((s) => { sculpt = s; ship.dress?.(s) }).catch((e) => console.error('sculptures', e))
   await doorway.ready(warm, doors.view); await hole.warm(warm); drawHole.first(renderer); await warm.paint(drawHole); await warm.compile(doors.view.quad, doors.view.flat); await warm.paint((r) => r.render(doors.view.quad, doors.view.flat)); { const old = renderer.getRenderTarget(); renderer.setRenderTarget(ocean.pool.a); const water = [ocean.pool.sim, ocean.pool.der].map((m) => renderer.compileAsync(m, ocean.pool.eye)); renderer.setRenderTarget(old); await Promise.all(water); await warm.rest(); ocean.pool.run(renderer, 1 / 60, 0, 0); ocean.pool.fresh = true; await warm.rest() } // the ripples: two small pictures worked out before each frame
   await warm.look(B, camera, [ocean.group], [fig.root, new THREE.Mesh(fig.visor.geometry, hole.visorMaterial)])

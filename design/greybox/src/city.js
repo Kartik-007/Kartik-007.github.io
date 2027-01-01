@@ -1,6 +1,7 @@
 // Manhattan at night under snow, drawn in ink from the real map (Kartik's nyc-christmas-map), and the snow that turns into stars.
 // Everything the map gives is kept in 0.1 m whole numbers, in tiles of 600 m, and all drawing happens in two small shaders: one for buildings, one for the ground.
 import * as THREE from 'three'
+import { file } from './files.js'
 import { INK_GLSL, inkU, pixU, inkMaterial, visitorLight } from './ink.js'
 import { rnd, clamp, ss, TAU } from './util.js'
 
@@ -285,9 +286,9 @@ class Tile {
   tri(a, b, c) { const q = this.i; q.room(3); q.a[q.n++] = a; q.a[q.n++] = b; q.a[q.n++] = c }
 }
 
-/** Unpacks window.CITY. Works in small bites; `pause` is called between them. */
+/** Unpacks the city. Works in small bites; `pause` is called between them. */
 async function unpack(pause) {
-  const text = window.CITY, part = 1 << 16, bytes = new Uint8Array(Math.floor((text.length * 3) / 4)); let at = 0
+  const own = await file('city'), text = own ? '' : window.CITY, part = 1 << 16, bytes = own ? new Uint8Array(own) : new Uint8Array(Math.floor((text.length * 3) / 4)); let at = own ? bytes.length : 0
   for (let i = 0; i < text.length; i += part) { const s = atob(text.slice(i, i + part)); for (let k = 0; k < s.length; k++) bytes[at++] = s.charCodeAt(k); await pause() }
   const buf = await new Response(new Blob([bytes.subarray(0, at)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), T = { Uint8Array, Uint16Array, Int16Array }
   return Object.fromEntries(Object.entries(head).map(([k, [t, off, len]]) => [k, new T[t](buf, 4 + n + off, len)]))

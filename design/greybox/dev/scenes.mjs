@@ -7,7 +7,7 @@ export async function open(page, { w = 3440, h = 1440, dpr = 1, args = [], still
   const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr })).newPage(), seen = new Set(), errors = []
   const tell = (s) => { if (!seen.has(s)) { seen.add(s); errors.push(s); console.log(s) } }; p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) tell(`[${m.type()}] ${m.text().slice(0, 600)}`) }); p.on('pageerror', (e) => tell('ERROR ' + e.message + ' ' + (e.stack || '').split('\n')[1]))
   await p.addInitScript(() => { let s = 7; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; window.__seed = (n) => { s = n }; window.__hold = true })
-  await p.goto('file://' + page); await p.waitForFunction(() => window.film?.ready, null, { timeout: 60000 }); await p.waitForFunction(() => !window.film.warm || window.film.warm.done, null, { timeout: 60000 }); await p.waitForTimeout(2500)
+  await p.goto(process.env.SITE || 'file://' + page); await p.waitForFunction(() => window.film?.ready, null, { timeout: 60000 }); await p.waitForFunction(() => !window.film.warm || window.film.warm.done, null, { timeout: 60000 }); await p.waitForTimeout(2500)
   await p.evaluate(() => { film.full?.(true); Object.assign(window, { SC: SCENES() })
     function SCENES() {
       const I = film.I, run = (s, o = {}) => { Object.assign(I, { hold: false, x: 0, y: 0 }, o); for (let t = 0; t < s; t += 1 / 60) { I.x = o.x || 0; I.y = o.y || 0; if (o.until?.()) break; film.step(1 / 60) } }, go = (id, d = { jumped: true }) => { __seed(7); Object.assign(I, { x: 0, y: 0, sx: 0, sy: 0, push: 0, hold: false, wheel: 0, moved: 0, park: false }); film.go(id, d) }

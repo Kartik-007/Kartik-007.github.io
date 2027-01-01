@@ -1,3 +1,4 @@
+import { file } from './files.js'
 // Plays the recorded parts of the score (data/music, made by dev/score). Every part is the same 8 bars long and runs on one clock, so any of them can come or go at any moment and still fit.
 export const BEAT = 0.9, LOOP = 24 * BEAT, LEAD = 0.35 // LEAD: seconds in front of the loop in each file. They are the loop's own end, so it stays seamless wherever a decoder decides to start
 export const STEMS = ['pulse', 'pianoA', 'organLow', 'pianoB', 'strings', 'bass', 'high', 'ost', 'pianoC', 'clock'] // in the order they are needed
@@ -67,6 +68,7 @@ function mark(b) { const d = b.getChannelData(0), n = Math.round(b.sampleRate * 
 const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => setTimeout(r, 30), { timeout: 1500 }) : setTimeout(r, 150)))
 /** The files travel at the very end of the page as text, which costs the film nothing until they are asked for. */
 async function fromPage(n) {
+  const own = await file('music-' + n); if (own) return own
   while (!document.getElementById('music-' + n)) { if (document.readyState === 'complete') throw new Error('missing'); await new Promise((r) => setTimeout(r, 200)) }
   const e = document.getElementById('music-' + n), url = 'data:audio/mp4;base64,' + e.textContent; try { return await (await fetch(url)).arrayBuffer() } catch { const s = atob(e.textContent), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer }
 }
