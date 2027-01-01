@@ -4,6 +4,8 @@
 import * as THREE from 'three'
 import { inkMaterial, INK_GLSL, inkU, visitorLight, LAMP } from './ink.js'
 import { clamp, lerp, ss, damp, rnd, TAU } from './util.js'
+import { superBrain } from './brain.js'
+import { theHold } from './hold.js'
 
 // ---------------------------------------------------------------- small tools
 
@@ -103,8 +105,8 @@ function stage({ sky = 0xdedede, sun = [-10, 8.5, -3.5], power = 2.7, ambient = 
  * Wraps a world. The visitor's light is moved along the line of sight to the depth where this world wants it, so whatever plane the caller uses, pointing at a thing means that thing.
  * While the visitor is still outside the ring (no `you`, or you.z > -5) the world plays by itself, following ghost(), and shows no light.
  */
-function world({ stage: { scene, key, lamp, lampPower, lampSize }, centre, plane = -20, place, ghost, ghostSpeed = 2.2, enter, step, readout }) {
-  const P = ghost(0, V()).clone(), goal = V(), last = P.clone(), vel = V(), eye = EYE.clone(), dir = V(); let T = 0, live = 0, was = false, odd = false; key.shadow.autoUpdate = false // shadows are drawn on twos, like everything drawn by hand, and it halves their cost
+function world({ stage: { scene, key, lamp, lampPower, lampSize }, centre, plane = -20, place, ghost, ghostSpeed = 2.2, enter, step, readout, ...more }) { // more: the extras the film asks for: tap, picked, dark, lesson, view, you
+  const P = ghost(0, V()).clone(), goal = V(), last = P.clone(), vel = V(), eye = EYE.clone(), dir = V(); let T = 0, live = 0, was = false, turn = 0; key.shadow.autoUpdate = false // shadows are drawn on twos, like everything drawn by hand, and it halves their cost; seen through the door from outside, less often still
   const aim = (z, out = V()) => out.copy(P).sub(eye).multiplyScalar((z - eye.z) / Math.min(-0.5, P.z - eye.z)).add(eye); aim.eye = eye
   const update = (t, dt, you, from) => {
     dt = clamp(dt || 0, 0, 0.05); T += dt; const here = !!you && you.z < -5 && Number.isFinite(you.x); if (here && !was) enter?.(); was = here
@@ -112,11 +114,11 @@ function world({ stage: { scene, key, lamp, lampPower, lampSize }, centre, plane
     const k = here ? 16 : ghostSpeed; P.set(damp(P.x, goal.x, k, dt), damp(P.y, goal.y, k, dt), damp(P.z, goal.z, k, dt)); if (P.y < FLOOR + 0.35) P.y = FLOOR + 0.35
     if (dt) vel.lerp(goal.copy(P).sub(last).divideScalar(dt), 1 - Math.exp(-14 * dt)); last.copy(P)
     live = damp(live, here ? 1 : 0, 5, dt); lamp.position.copy(P); const flick = 1 + 0.05 * Math.sin(T * 9) * Math.sin(T * 5.3); lamp.light.intensity = lampPower * live * flick; lamp.glow.scale.setScalar(Math.max(0.001, lampSize * live * flick))
-    step(T, dt, P, vel, aim, live); odd = !odd; if (odd) key.shadow.needsUpdate = true
+    step(T, dt, P, vel, aim, live); if (!(turn++ % (here ? 2 : 6))) key.shadow.needsUpdate = true
   }
   // The film switches shadow drawing off in some chapters. A world asks for its own, and says so when it needs them again.
   scene.onBeforeRender = (r) => { if (key.shadow.needsUpdate) r.shadowMap.needsUpdate = true }
-  update(0, 0.016); return { scene, update, centre, readout, plane, lamp }
+  update(0, 0.016); return { ...more, scene, update, centre, readout, plane, lamp }
 }
 
 // ---------------------------------------------------------------- 1. skill-smith
@@ -460,7 +462,7 @@ void main(){
   const step = (T, dt, P, vel, aim, live) => { uT.value = T; aim(Z - 0.2, A); count = 0; LC.set(LAMP).lerp(WHITE, 0.94 * (1 - live)); // the colour comes in with you
     for (let i = 0; i < C * R; i++) { const d = Math.hypot(A.x - X(i % C), A.y - Y(i / C | 0)), heat = ss(2.15, 0.6, d); warm[i] = heat > 0.02 && warm[i] < heat ? Math.min(heat, warm[i] + dt * 1.9 * (0.4 + heat)) : Math.max(0, warm[i] - dt / 15); if (warm[i] > 0.45) count++ } aWarm.needsUpdate = true }
   const ghost = (T, out) => out.set(Math.sin(T * 0.5) * 4.4, 0.6 + Math.sin(T * 0.83 + 1) * 2.8, -21.2)
-  return world({ stage: st, centre: V(0, 0.7, -24), plane: -21.4, ghost, step, readout: () => `${count} of ${C * R} homes warm` })
+  return world({ stage: st, dark: true, centre: V(0, 0.7, -24), plane: -21.4, ghost, step, readout: () => `${count} of ${C * R} homes warm` })
 }
 
 // ---------------------------------------------------------------- 8. christmas-map
@@ -506,14 +508,20 @@ function christmasMap(globe) {
 
 // ---------------------------------------------------------------- all of them
 
-export const WORLD_IDS = ['skill-smith', 'small-model', 'keywatch', 'flowprompt', 'spotify-cli', 'agent-evolve', 'no-heat', 'christmas-map']
+/** The tools, for the worlds that live in files of their own (brain.js, hold.js). */
+export { V, at, FLOOR, rbox, box, cyl, sph, tor, lathe, tube, plate, Kit, ink, INK, INK_EACH, swarm, put, Spring, stage, world }
+
+export const WORLD_IDS = ['skill-smith', 'small-model', 'keywatch', 'flowprompt', 'spotify-cli', 'agent-evolve', 'no-heat', 'christmas-map', 'superintelligence', 'hold']
 /**
  * levels(i, n): loudness 0..1 of band i of n. globe(): a THREE.Group about 2.6 in radius, or nothing.
  * Returns worlds by id, each built the first time you ask for it: { scene, update(t, dt, you, eye?), centre, readout(), plane, lamp }.
+ * sculpt is read when its world is built, not before, so it may still be on its way when this is called.
  */
-export function makeWorlds({ levels, globe } = {}) {
-  const make = { 'skill-smith': skillSmith, 'small-model': smallModel, keywatch, flowprompt, 'spotify-cli': () => spotifyCli(levels), 'agent-evolve': agentEvolve, 'no-heat': noHeat, 'christmas-map': () => christmasMap(globe) }, out = {}
+export function makeWorlds(film = {}) {
+  const { levels, globe } = film, crates = once(() => theHold({ levels }))
+  const make = { 'skill-smith': skillSmith, 'small-model': smallModel, keywatch, flowprompt, 'spotify-cli': () => spotifyCli(levels), 'agent-evolve': agentEvolve, 'no-heat': noHeat, 'christmas-map': () => christmasMap(globe), superintelligence: () => superBrain(film.sculpt), hold: () => crates().all() }, out = {}
   for (const id of WORLD_IDS) { const get = once(make[id]); Object.defineProperty(out, id, { enumerable: true, get }) }
+  Object.defineProperty(out, 'ahead', { value: async (id, rest) => { if (id === 'hold') while (!crates().next()) await rest() } }) // the big one, built a bite at a time before anyone asks for it
   return out
 }
 
