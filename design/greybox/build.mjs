@@ -6,7 +6,7 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-const here = import.meta.dirname, map = join(here, '../../../nyc-christmas-map')
+const here = import.meta.dirname, map = process.env.NYC_MAP || join(here, '../../../nyc-christmas-map')
 const { rolldown } = await import(createRequire(join(map, 'package.json')).resolve('rolldown'))
 
 // The city keeps only what grey blocks need: outlines, heights, roads, parks and water.
@@ -30,7 +30,7 @@ const bundle = await rolldown({ input: join(here, 'src/main.js'), plugins, resol
 const { output } = await bundle.generate({ format: 'iife', minify: true })
 const js = output[0].code.replaceAll('</script', '<\\/script')
 const body = readFileSync(join(here, 'src/page.html'), 'utf8')
-const page = `${body}\n<script>window.CITY=${JSON.stringify(gz.toString('base64'))}</script>\n<script>${js}</script>\n`
+const page = `${body}\n<script>window.CITY=${JSON.stringify(gz.toString('base64'))};window.SCULPT=${JSON.stringify(readFileSync(join(here, 'data/sculpt.gz')).toString('base64'))};window.MAP=${existsSync(join(here, 'data/map.json')) ? readFileSync(join(here, 'data/map.json'), 'utf8') : 'null'}</script>\n<script>${js}</script>\n`
 writeFileSync(join(here, 'the-knock.html'), `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}body{margin:0}</style></head><body>\n${page}</body></html>\n`)
 if (process.argv[2]) writeFileSync(process.argv[2], page)
 console.log(`the-knock.html ${(page.length / 1e6).toFixed(2)} MB (city ${(gz.length / 1e6).toFixed(2)} MB before base64)`)

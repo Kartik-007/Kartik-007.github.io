@@ -45,7 +45,7 @@ void main(){ // it lies over every pixel, so each part is only worked out where 
 
 /** film: everything the scenes share, handed over by main.js. Things that change identity are read through it every time: film.ch (this scene's own state, new on every go()), film.T, film.city, film.rec. */
 export function makeHome(film) {
-  const { THREE, A, fig, room, ocean, snow, score, view, renderer, camera, cam, I, V, W, UP, tmp, youRoom, youA, gatesA, SAMPLE, LINES, HINTS, $, say, hint, shoot, depth, put, seat, outdoors, veil, slim, lens, inkU, clamp, lerp, ss, damp } = film
+  const { THREE, A, fig, room, ocean, snow, score, view, renderer, camera, cam, I, V, W, UP, tmp, youRoom, youA, SAMPLE, LINES, coach, $, say, shoot, depth, put, seat, outdoors, veil, slim, lens, inkU, clamp, lerp, ss, damp } = film
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, glass = makeGlass(THREE), u = glass.u, seen = V(), surround = room.group.getObjectByName('surround'); A.add(glass.mesh) // `warm` in main.js prepares it with everything else in the room
   /** Three knocks as seconds from the first, no closer together and no longer than he can knock. */
   const rhythm = (times) => { let t = times.slice(0, 3).map((v) => v - times[0]); while (t.length < 3) t.push((t.at(-1) || 0) + 0.5); const k = Math.min(1, LONGEST / t[2]); t = t.map((v) => v * k); const a = clamp(t[1], CLOSEST, LONGEST - CLOSEST); return [0, a, clamp(t[2], a + CLOSEST, LONGEST)] }
@@ -53,22 +53,22 @@ export function makeHome(film) {
   const remembered = () => rhythm((film.rec.knocks.length >= 3 ? film.rec : SAMPLE).knocks.map((k) => k.t))
   /** He fills half the picture here, so he is drawn before the room and nothing behind him has to be. */
   const first = (on) => { for (const m of fig.skins) m.renderOrder = on ? -4 : 0 }
-  const end = $('end'), word = $('word'), card = end.querySelector('.card')
+  const end = $('end'), word = $('word'), card = end.querySelector('.last')
   $('knock-back').addEventListener('pointerdown', () => score.knock('glass', 0.5))
   return {
   home: {
     enter({ jumped } = {}) {
       // The moon stands behind the monitor. With the wall gone it falls through the glass on him, which the walls' shadows (layer 3) would stop.
-      put(A); depth(0.05, 900); outdoors(false); lens(); room.group.visible = true; room.hideWall(1); surround.visible = false; room.setWindow(0); room.lamp.set(0); room.flash(0); room.screen.ghost(0); snow.points.visible = false; if (film.city) film.city.group.visible = false; for (const g of gatesA) g.group.visible = false; ocean.group.visible = true
+      put(A); depth(0.05, 900); outdoors(false); lens(); room.group.visible = true; room.hideWall(1); surround.visible = false; room.setWindow(0); room.lamp.set(0); room.flash(0); room.screen.ghost(0); snow.points.visible = false; if (film.city) film.city.group.visible = false; ocean.group.visible = true
       youA.visible = false; youRoom.visible = true; youRoom.glow.visible = false; renderer.shadowMap.autoUpdate = true; inkU.uScratch.value = 0.5; glass.mesh.visible = true; glass.still()
       fig.suit = 0; first(true); fig.ease = 0.8; fig.look(0, 0); seat(V(-1.1, 0.62, -0.72), 0); fig.pose('sleep'); if (!jumped) { veil.a = veil.to = 0; view.u.uVeil.value.setScalar(0) }
       Object.assign(film.ch, { stage: 'dot', q: 0, times: [], auto: null, flare: 0, jolt: 0, side: 1, near: 0, wake: 0, last: 0, moon: room.moon.intensity }); room.moon.intensity *= 0.35; room.moon.shadow.camera.layers.disable(3); I.wheel = 0
-      end.hidden = card.hidden = true; word.textContent = ''; word.className = 'off'; score.mix('silence', 0.3); score.energy = 0; score.clock = false; say(''); hint(''); this.update(1e-4)
+      end.hidden = card.hidden = true; word.textContent = ''; word.className = 'off'; score.mix('silence', 0.3); score.energy = 0; score.clock = false; say(''); this.update(1e-4)
     },
     /** One knock on our side of the glass. Never more than three. */
     knock(x, y, own = true) {
       const s = film.ch, n = s.times.push(s.t); s.last = s.t; s.flare = 1; if (!calm) s.jolt = 0.35; score.knock('glass', 0.95); score.knock('glass', 0.9, 0, true); this.ripple(x, y, 0.8)
-      fig.ease = [0.22, 0.4, 0.3][n - 1]; fig.pose(['stir1', 'stir2', 'listen'][n - 1]); if (own) hint(['', HINTS.two, HINTS.one, ''][n]); if (n === 3) { s.stage = 'awake'; s.at = s.t; s.beat = rhythm(s.times); score.rhythm = s.beat; hint('') }
+      fig.ease = [0.22, 0.4, 0.3][n - 1]; fig.pose(['stir1', 'stir2', 'listen'][n - 1]); if (own) coach.count(n); if (n === 3) { coach.learn('knock'); s.stage = 'awake'; s.at = s.t; s.beat = rhythm(s.times); score.rhythm = s.beat }
     },
     /** Rings on the glass at a place on the screen, x and y from -1 to 1. power below 0: his. */
     ripple(x, y, power) { glass.ring((x * innerWidth) / 2, (y * innerHeight) / 2, power) },
@@ -83,8 +83,9 @@ export function makeHome(film) {
       // The approach: held it is quicker, left alone it still comes.
       if (s.stage === 'dot') { s.q = Math.min(1, s.q + dt / lerp(3.4, 2.05, I.push)); if (s.q >= 1) s.stage = 'dark' } else s.q = Math.min(1, s.q + dt / 2)
       if (s.stage === 'dark') {
-        if (!s.here) { s.here = s.t; s.last = Math.max(s.last, s.t); if (!s.times.length) hint(HINTS.knock); score.mix('dark', 2.5) }
-        if (!s.auto && s.t - s.last > WAIT) { s.auto = remembered().slice(s.times.length); const t0 = s.auto[0]; s.auto = s.auto.map((v) => s.t + v - t0); hint('') } // nobody there: the first knocks come back by themselves
+        if (!s.here) { s.here = s.t; s.last = Math.max(s.last, s.t); score.mix('dark', 2.5) }
+        if (!s.auto && s.t - s.last > WAIT) { s.auto = remembered().slice(s.times.length); const t0 = s.auto[0]; s.auto = s.auto.map((v) => s.t + v - t0); coach.count(null) } // nobody there: the first knocks come back by themselves
+        if (!s.auto) { coach.count(s.times.length); if (!s.times.length || s.t - s.last > 3) coach.ask('knock') } // the same words and rings as at the very start
         if (s.auto && s.t >= s.auto[0]) { s.auto.shift(); this.knock(0.12, 0.1, false) }
       }
       if (s.stage === 'awake') {
@@ -131,7 +132,7 @@ export function makeHome(film) {
       const cw = (tall ? w * 0.8 : Math.min(w * 0.36, h * 0.62)) * k; u.uCode.value.set(tall ? w * 0.03 * k : -(Math.min(w, h * 2.1) * 0.27) * k, h * 0.24 * k, 1 / cw, 1 / (cw * 0.375)); u.uAa.value = h / view.rt.height; u.uLod.value = Math.max(0, Math.log2((1024 * u.uAa.value) / cw)); glass.tick(dt); u.uDim.value = damp(u.uDim.value, s.stage === 'dark' && s.t - s.last < 30 && s.times.length < 3 ? 0.72 : 0, 4, dt)
     },
     leave() {
-      const s = film.ch; lens(); camera.zoom = 1; camera.updateProjectionMatrix(); glass.mesh.visible = false; room.hideWall(0); room.flash(0); glass.still(); room.moon.intensity = s.moon; room.moon.shadow.camera.layers.enable(3); youRoom.glow.visible = true; snow.points.visible = true; inkU.uScratch.value = 1; fig.look(0, 0); fig.ease = 0.8; first(false); veil.to = 0; end.hidden = card.hidden = true; word.textContent = ''; score.clock = true; hint('')
+      const s = film.ch; lens(); camera.zoom = 1; camera.updateProjectionMatrix(); glass.mesh.visible = false; room.hideWall(0); room.flash(0); glass.still(); room.moon.intensity = s.moon; room.moon.shadow.camera.layers.enable(3); youRoom.glow.visible = true; snow.points.visible = true; inkU.uScratch.value = 1; fig.look(0, 0); fig.ease = 0.8; first(false); veil.to = 0; end.hidden = card.hidden = true; word.textContent = ''; score.clock = true
     },
   },
   }
