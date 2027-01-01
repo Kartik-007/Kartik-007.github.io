@@ -3,10 +3,11 @@
 import * as THREE from 'three'
 import { inkMaterial, inkU, starPoints, visitorLight } from './ink.js'
 import { clamp, lerp, ss, rnd, TAU } from './util.js'
+import { makeHair, hairy, hairAsked, HAIR_GLSL } from './hair.js'
 import { ankle, upper, pelvisHeight, strideLength, running, newBody, newFoot, BALL, SOLE, HEEL, HINGE } from './gait.js'
 export { strideLength } // metres for each 2 pi of walkPhase
 
-const { PI, sin, cos, abs, min, max, sqrt, hypot, sign, exp, floor } = Math
+const { PI, sin, cos, abs, min, max, sqrt, hypot, sign, exp, floor, ceil } = Math
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const SIDES = [['R', 1], ['L', -1]] // he faces -z, so his right is +x
 
@@ -24,6 +25,8 @@ for (const [S, s] of SIDES) {
 }
 for (const [S, s] of SIDES) BONES.push(['toe' + S, 'foot' + S, 0.1 * s, -0.88 - SOLE + HINGE, -BALL]) // toes bend as the heel comes up
 const B = Object.fromEntries(BONES.map((b, i) => [b[0], i])), UP = BONES.map((b) => (b[1] ? B[b[1]] : -1)), REST = BONES.map((b) => V(b[2], b[3], b[4])), OFF = REST.map((p, i) => (UP[i] < 0 ? p.clone() : p.clone().sub(REST[UP[i]])))
+/** Bones that only follow others, for the clothes: half a shoulder and half an elbow, so cloth turns the corner in two easy bends, and the last joint of each finger. Poses know nothing of them. */
+const HELP = SIDES.flatMap(([S]) => [['sho' + S, 'chest', REST[B['arm' + S]]], ['elb' + S, 'arm' + S, REST[B['fore' + S]]], ...[0, 1, 2, 3].map((i) => [`h${i}${S}`, `g${i}${S}`, REST[B[`f${i}${S}`]].clone().add(V(0, -FINGERS[i][2] * 0.79, 0))])]); HELP.forEach(([n], i) => { B[n] = BONES.length + i })
 const HEAD = V(0, 0.705, -0.002) // middle of the helmet at rest
 /** Pelvis above the floor when standing, and above the floor on a 0.5 m seat. */
 const STAND = 0.962, SIT = 0.62
@@ -105,27 +108,28 @@ const patch = (at, nu, nv, h, lineAt = -1) => {
 const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz))
 
 /** Gathers parts into one skinned skin. */
+const SIZE = { position: 3, normal: 3, skinIndex: 4, skinWeight: 4, aA: 4, aF: 4, aD: 3, aC: 3 }
 class Kit {
-  constructor() { this.a = { position: [], normal: [], skinIndex: [], skinWeight: [], aA: [], aF: [], aD: [], aC: [] }; this.i = [] }
-  /** mark: cloth with the print on it, or a part of the helmet. bone: a bone name or (x, y, z) => [name, weight, name, weight]. core: where the part comes out of when it grows. wait: when it starts, 0 to 0.55. */
+  constructor() { this.n = this.m = 0; this.cap = 1 << 16; this.a = {}; for (const k in SIZE) this.a[k] = new (k === 'skinIndex' ? Uint16Array : Float32Array)(this.cap * SIZE[k]); this.i = new Uint32Array(1 << 18) } // n corners and m thirds of triangles so far; the arrays have room to spare
+  grow(n, m) { while (this.n + n > this.cap) { this.cap *= 2; for (const k in this.a) { const o = this.a[k]; (this.a[k] = new o.constructor(o.length * 2)).set(o) } } while (this.m + m > this.i.length) { const o = this.i; (this.i = new Uint32Array(o.length * 2)).set(o) } }
+  /** mark: cloth with the print on it, or a part of the helmet. bone: a bone name or (x, y, z, which corner) => [name, weight, ...], four at most. core: where the part comes out of when it grows. wait: when it starts, 0 to 0.55. */
   add(g, { m, bone, tone = 0.95, dir = [0.1, 1, 0.06], core = (x, y, z) => [x * 0.5, y, z * 0.5], wait = 0, hard = !g.c, mark = 0 }) {
-    const { a, i } = this, o = a.position.length / 3, N = g.p.length / 3, p = Float32Array.from(g.p), n = new Float32Array(N * 3), v = V(), q = V(), w = V(), e = V(), nm = m && new THREE.Matrix3().getNormalMatrix(m), D = V(...dir)
+    const N = g.p.length / 3; this.grow(N, g.t.length); const { a, i } = this, o = this.n, p = Float32Array.from(g.p), n = new Float32Array(N * 3), v = V(), q = V(), w = V(), e = V(), nm = m && new THREE.Matrix3().getNormalMatrix(m), D = V(...dir)
     for (let k = 0; k < N; k++) { v.fromArray(p, k * 3); if (m) v.applyMatrix4(m); v.toArray(p, k * 3); if (g.n) { v.fromArray(g.n, k * 3); if (nm) v.applyNormalMatrix(nm); v.toArray(n, k * 3) } }
     if (m) D.transformDirection(m)
     const mid = V(); for (let k = 0; k < N; k++) mid.add(v.fromArray(p, k * 3)); mid.divideScalar(N)
-    let vol = 0; for (let k = 0; k < g.t.length; k += 3) { v.fromArray(p, g.t[k] * 3).sub(mid); q.fromArray(p, g.t[k + 1] * 3).sub(mid); w.fromArray(p, g.t[k + 2] * 3).sub(mid); vol += v.dot(e.crossVectors(q, w)); if (!g.n) { q.sub(v); w.sub(v); e.crossVectors(q, w); for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) n[g.t[k + j] * 3 + l] += e.getComponent(l) } }
-    const s = vol < 0 ? -1 : 1
-    for (let k = 0; k < g.t.length; k += 3) s < 0 ? i.push(o + g.t[k], o + g.t[k + 2], o + g.t[k + 1]) : i.push(o + g.t[k], o + g.t[k + 1], o + g.t[k + 2])
+    let vol = 0; for (let k = 0; k < g.t.length; k += 3) { v.fromArray(p, g.t[k] * 3).sub(mid); q.fromArray(p, g.t[k + 1] * 3).sub(mid); w.fromArray(p, g.t[k + 2] * 3).sub(mid); vol += v.dot(e.crossVectors(q, w)); if (!g.n) { q.sub(v); w.sub(v); e.crossVectors(q, w); for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) n[g.t[k + j] * 3 + l] += l ? (l > 1 ? e.z : e.y) : e.x } }
+    const s = vol < 0 ? -1 : 1, fixed = typeof bone === 'string' && [bone, 1]
+    for (let k = 0; k < g.t.length; k += 3) { i[this.m++] = o + g.t[k]; i[this.m++] = o + g.t[k + (s < 0 ? 2 : 1)]; i[this.m++] = o + g.t[k + (s < 0 ? 1 : 2)] } this.n += N
     for (let k = 0; k < N; k++) {
-      const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], b = typeof bone === 'string' ? [bone, 1] : bone(x, y, z); v.fromArray(n, k * 3).normalize(); if (!g.n) v.multiplyScalar(s)
-      a.position.push(x, y, z); a.normal.push(v.x, v.y, v.z); a.skinIndex.push(B[b[0]], b[2] ? B[b[2]] : 0, 0, 0); a.skinWeight.push(b[1], b[2] ? b[3] : 0, 0, 0)
-      a.aA.push(tone, typeof wait === 'number' ? wait : wait(x, y, z), +hard, mark); a.aF.push(...(g.c ? g.c.slice(k * 4, k * 4 + 4) : [1, 0, 1, 0])); a.aD.push(D.x, D.y, D.z); a.aC.push(...core(x, y, z))
+      const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], b = fixed || bone(x, y, z, k), c = core(x, y, z, k), O = o + k, o3 = O * 3, o4 = O * 4; v.set(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]).normalize(); if (!g.n) v.multiplyScalar(s)
+      a.position[o3] = x; a.position[o3 + 1] = y; a.position[o3 + 2] = z; a.normal[o3] = v.x; a.normal[o3 + 1] = v.y; a.normal[o3 + 2] = v.z; for (let j = 0; j < 4; j++) { const on = b[j * 2]; a.skinIndex[o4 + j] = on ? B[on] : 0; a.skinWeight[o4 + j] = on ? b[j * 2 + 1] : 0; a.aF[o4 + j] = g.c ? g.c[k * 4 + j] : 1 - (j & 1) }
+      a.aA[o4] = tone; a.aA[o4 + 1] = typeof wait === 'number' ? wait : wait(x, y, z); a.aA[o4 + 2] = +hard; a.aA[o4 + 3] = mark; a.aD[o3] = D.x; a.aD[o3 + 1] = D.y; a.aD[o3 + 2] = D.z; a.aC[o3] = c[0]; a.aC[o3 + 1] = c[1]; a.aC[o3 + 2] = c[2]
     }
   }
   build() {
-    const g = new THREE.BufferGeometry(), size = { position: 3, normal: 3, skinIndex: 4, skinWeight: 4, aA: 4, aF: 4, aD: 3, aC: 3 }
-    for (const k in this.a) g.setAttribute(k, k === 'skinIndex' ? new THREE.Uint16BufferAttribute(this.a[k], 4) : new THREE.Float32BufferAttribute(this.a[k], size[k]))
-    g.setIndex(this.i); return g
+    const g = new THREE.BufferGeometry(); for (const k in SIZE) g.setAttribute(k, new THREE.BufferAttribute(this.a[k].slice(0, this.n * SIZE[k]), SIZE[k]))
+    g.setIndex(new THREE.BufferAttribute(this.i.slice(0, this.m), 1)); return g
   }
 }
 const mixBone = (a, b, w) => (w <= 0 ? [a, 1] : w >= 1 ? [b, 1] : [a, 1 - w, b, w])
@@ -154,61 +158,228 @@ const footShape = (wide, tall, back, front, low) => {
   return (u, a) => { const [w, h] = K(u), e = max(0, 1 - abs(2 * u - 1) ** 7) ** 0.5, top = h * tall, c = cos(a), s = sin(a), hh = (top - low) / 2; return [sign(c) * abs(c) ** 0.8 * w * wide * e, low + hh + sign(s) * abs(s) ** 0.75 * hh * (0.25 + 0.75 * e), lerp(back, front, u)] }
 }
 
+/* ------------------------------------------------------------------ the hoodie: one piece of cloth, body and sleeves */
+
+/** It is cut with the arms half lifted, forward and out, about the middle of all he does, then hung back to rest: so no pose bends the cloth far. CUT: how the upper arm turns. */
+const CUT = SIDES.map(([S, s]) => { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, s * 0.72, 'XZY')), J = REST[B['arm' + S]], at = (k) => { const m = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().slerp(q, k)); return m.setPosition(J.clone().sub(J.clone().applyMatrix4(m))) }; return { half: at(0.5), arm: at(1) } })
+const BLEND = new THREE.Matrix4(), I4 = new THREE.Matrix4()
+/** Where a corner of the cut lies at rest, given its share of each of the three turns. Also turns its normal. */
+const hang = (p, n, i, [c, h, a]) => { const o = BLEND.elements, H = CUT[i].half.elements, A = CUT[i].arm.elements; for (let k = 0; k < 16; k++) o[k] = c * I4.elements[k] + h * H[k] + a * A[k]; BLEND.invert(); p.applyMatrix4(BLEND); n.transformDirection(BLEND) }
+const three = (t) => [(1 - t) ** 2, 2 * t * (1 - t), t * t] // one number, shared out over three bones
+
+/** The way every corner faces. */
+const facing = (P, T) => { const N = new Float32Array(P.length); for (let k = 0; k < T.length; k += 3) { const a = T[k] * 3, b = T[k + 1] * 3, c = T[k + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, c]) { N[o] += x; N[o + 1] += y; N[o + 2] += z } } for (let k = 0; k < N.length; k += 3) { const l = long(N[k], N[k + 1], N[k + 2]) || 1; N[k] /= l; N[k + 1] /= l; N[k + 2] /= l } return N }
+/** A mesh that can be smoothed, and folded along lines drawn on it. P: [x, y, z, ...]. */
+class Cloth {
+  constructor(P, T) {
+    this.P = P; this.T = T; this.n = P.length / 3; const near = Array.from({ length: this.n }, () => new Set()); for (let k = 0; k < T.length; k += 3) for (let j = 0; j < 3; j++) { const a = T[k + j], b = T[k + ((j + 1) % 3)]; near[a].add(b); near[b].add(a) } this.near = near.map((s) => [...s])
+    this.up = new Float32Array(this.n); this.own = new Uint8Array(this.n * 2); this.lines = 0; this.c = new Float32Array(this.n * 4); for (let k = 0; k < this.n; k++) this.c[k * 4] = this.c[k * 4 + 2] = 1; 
+  }
+  /** Lets every corner drift to the middle of its neighbours, as far as w says (0 to 1). V: other values to smooth, `size` numbers a corner. */
+  smooth(w, times, V = this.P, size = 3) { const { near } = this, who = []; for (let k = 0; k < this.n; k++) if (w[k] > 0.01) who.push(k); const out = new Float32Array(who.length * size); for (; times > 0; times--) { who.forEach((k, i) => { for (let j = 0; j < size; j++) { let s = 0; for (const o of near[k]) s += V[o * size + j]; out[i * size + j] = lerp(V[k * size + j], s / near[k].length, w[k] * 0.8) } }); who.forEach((k, i) => { for (let j = 0; j < size; j++) V[k * size + j] = out[i * size + j] }) } }
+  normals() { return (this.N = facing(this.P, this.T)) }
+  /** One fold, along a line through these corners: a valley with a ridge beside it, inked where it is deepest, thinning out at its ends. w: half its width, d: depth, ink: how heavy the line is, pull: it only shows when the arm is up, ease: how long the ends are. */
+  fold(ids, { w = 0.011, d = 0.006, ink = 0.8, pull = 0, side = 1, head = 0.25, tail = 0.45 }) {
+    const { P, N, c, up } = this, hits = [], load = [0, 0], me = ++this.lines, pts = new THREE.CatmullRomCurve3(ids.map((k) => V(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]))).getSpacedPoints(ids.length * 5), R = w * (pull ? 2 : 2.6), lo = V(9, 9, 9), hi = V(-9, -9, -9), n = pts.length - 1; for (const p of pts) { lo.min(p); hi.max(p) }
+    for (let k = 0; k < this.n; k++) {
+      const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2]; if (x < lo.x - R || x > hi.x + R || y < lo.y - R || y > hi.y + R || z < lo.z - R || z > hi.z + R) continue
+      let m = 1e9, at = 0, g = 0; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[i + 1], ex = b.x - a.x, ey = b.y - a.y, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (y - a.y) * ey + (z - a.z) * ez) / (ex * ex + ey * ey + ez * ez + 1e-12)), e = (x - a.x - ex * t) ** 2 + (y - a.y - ey * t) ** 2 + (z - a.z - ez * t) ** 2; if (e < m) { m = e; at = i; g = t } }
+      m = sqrt(m); if (m > R) continue; const a = pts[at], b = pts[at + 1], u = (at + g) / n, nx = N[k * 3], ny = N[k * 3 + 1], nz = N[k * 3 + 2], ex = b.x - a.x, ey = b.y - a.y, ez = b.z - a.z, sx = ey * nz - ez * ny, sy = ez * nx - ex * nz, sz = ex * ny - ey * nx, off = (sx * (x - a.x) + sy * (y - a.y) + sz * (z - a.z)) / (long(sx, sy, sz) || 1) // how far to the side, along the cloth
+      const t = ss(0, head, u) * ss(1, 1 - tail, u), q = (off * side) / w, deep = t * exp(-q * q), h = pull ? 0 : d * (-deep + 0.75 * t * exp(-(((q - 1.5) / 0.9) ** 2)) + 0.3 * t * exp(-(((q + 1.5) / 0.9) ** 2)))
+      up[k] += h; const v = 1.7 * ink * t * ss(R, w * 0.9, m); if (v > 0.02) { hits.push(k, q, v); load[0] += abs(c[k * 4 + 1]) * v; load[1] += abs(c[k * 4 + 3]) * v }
+    }
+    const o = load[0] <= load[1] ? 0 : 2; for (let i = 0; i < hits.length; i += 3) { const j = hits[i] * 4 + o, v = hits[i + 2]; if (v > abs(c[j + 1])) { c[j] = hits[i + 1]; c[j + 1] = pull ? -v : v; this.own[hits[i] * 2 + o / 2] = me } } // each corner can carry two lines: take the freer one
+  }
+  /** Where two lines share a slot, the values between them would pass zero and ink a line nobody drew: silence them there. */
+  tidy() { const { c, near, own } = this, off = []; for (let k = 0; k < this.n; k++) for (const o of [0, 2]) { const j = k * 4 + o, a = own[k * 2 + o / 2]; if (abs(c[j]) > 0.42 && c[j + 1] && near[k].some((e) => own[e * 2 + o / 2] !== a && c[e * 4 + o] * c[j] < 0)) off.push(j + 1) } for (const j of off) c[j] = 0 }
+  /** Adds what the folds say. */
+  press() { const { P, N, up } = this; for (let k = 0; k < this.n; k++) for (let j = 0; j < 3; j++) P[k * 3 + j] += N[k * 3 + j] * up[k]; up.fill(0) }
+}
+const BODY_CUT = curve([-0.075, 0.178, 0.135, 0.138], [-0.03, 0.188, 0.144, 0.146], [0.03, 0.216, 0.17, 0.174], [0.14, 0.21, 0.158, 0.168], [0.28, 0.208, 0.146, 0.16], [0.36, 0.206, 0.134, 0.15], [0.43, 0.19, 0.11, 0.128], [0.47, 0.15, 0.092, 0.106], [0.5, 0.11, 0.082, 0.092], [0.53, 0.085, 0.07, 0.076])
+const hoodie = (kit, CLOTH) => {
+  const NA = 128, NU = 72, LO = 42, HI = 62, W = 11, RING = 4 * W + 2 * (HI - LO), NM = 62, Y0 = -0.035, Y1 = 0.53, P = [], T = [], row = (y) => clamp(Math.round(((y - Y0) / (Y1 - Y0)) * NU), 0, NU), what = [] // what: [-1, row, column] on the body, [side, ring, place] on a sleeve
+  const id = new Int32Array((NU + 1) * NA).fill(-1), at = (i, j) => id[i * NA + ((j % NA) + NA) % NA], hole = (i, j) => { const k = ((j % NA) + NA) % NA, d = min(k, NA - k, abs(k - NA / 2)); return i > LO && i < HI && d < W }
+  const swell = (x, y, z, k) => (noise(x * 9 + 7, y * 11, z * 9 + k) - 0.5) + 0.5 * (noise(x * 19, y * 22 + k, z * 19) - 0.5)
+  for (let i = 0; i <= NU; i++) for (let j = 0; j < NA; j++) if (!hole(i, j)) { const y = lerp(Y0, Y1, i / NU), q = trunkAt(BODY_CUT, y, (j / NA) * TAU), l = 1 + (swell(...q, 0) * lerp(0.012, 0.028, ss(0.2, 0, y))) / 0.15; id[i * NA + j] = P.length / 3; P.push(q[0] * l, y - 0.06 * ss(0.45, 0.53, y) * ss(0, -0.09, q[2]), q[2] * l); what.push([-1, i, j]) }
+  const quad = (a, b, c, d) => T.push(a, c, b, b, c, d)
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NA; j++) { const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1); if (a >= 0 && b >= 0 && c >= 0 && d >= 0) quad(a, b, c, d) }
+  const R = curve([0.03, 0.093], [0.1, 0.088], [0.2, 0.08], [0.28, 0.08], [0.37, 0.073], [0.43, 0.073], [0.465, 0.066], [0.488, 0.054], [0.505, 0.0462]), first = [], M0 = 0.035, M1 = 0.505
+  SIDES.forEach(([S, s], n) => {
+    const mid = s > 0 ? 0 : NA / 2, loop = [], put = (i, j) => loop.push(at(i, mid + s * j)); for (let j = 0; j < W; j++) put(HI, j); for (let i = HI; i > LO; i--) put(i, W); for (let j = W; j > -W; j--) put(LO, j); for (let i = LO; i < HI; i++) put(i, -W); for (let j = -W; j < 0; j++) put(HI, j)
+    first[n] = P.length / 3; let last = loop
+    for (let g = 1; g <= NM; g++) { const end = g === NM, m = min(M1, lerp(M0, M1, g / (NM - 1))), r = end ? 0.039 : R(m)[0], now = [], w = ss(0, 11, g); for (let k = 0; k < RING; k++) { const a = (k / RING) * TAU, t = r * (1 - 0.22 * max(0, cos(a)) * ss(0.16, 0.03, m)), v = V(0.192 * s + s * cos(a) * t, 0.415 - m, sin(a) * r), sw = (swell(v.x, v.y, v.z, n * 9 + 3) * 0.02) / r; v.x += s * cos(a) * r * sw; v.z += sin(a) * r * sw; v.applyMatrix4(CUT[n].arm); const o = loop[k] * 3; now.push(P.length / 3); P.push(lerp(P[o], v.x, w), lerp(P[o + 1], v.y, w), lerp(P[o + 2], v.z, w)); what.push([n, g, k]) } for (let k = 0; k < RING; k++) { const l = (k + 1) % RING; s < 0 ? quad(last[k], last[l], now[k], now[l]) : quad(last[l], last[k], now[l], now[k]) } last = now }
+  })
+  const C = new Cloth(P, T), arm = new Float32Array(C.n), w = new Float32Array(C.n), side = new Uint8Array(C.n)
+  // the joint: how much each corner belongs to the arm, and smoothing over the seam
+  what.forEach(([n, i, j], k) => { if (n >= 0) { side[k] = n; arm[k] = 0.42 + 0.58 * ss(0, 20, i); w[k] = ss(17, 5, i) } else { const d = min(j, NA - j, abs(j - NA / 2)), l = P[k * 3] < 0 ? 1 : 0, dx = max(0, d - W) * 0.0094, dy = max(0, LO - i, i - HI) * 0.0078, q = hypot(dx / 0.085, dy / (i < LO ? 0.16 : 0.06)); side[k] = l; arm[k] = 0.42 * (1 - min(1, q)) ** 1.5; w[k] = ss(1, 0.35, hypot(dx / 0.05, dy / 0.05)) } })
+  C.smooth(w, 26); C.smooth(w.map((v) => min(1, v * 2)), 14, arm, 1); C.normals()
+  // the seam of the dropped shoulder: one heavy line, all the way round
+  what.forEach(([n, i], k) => { if (n >= 0 && abs(i - SEAM) < 4) { C.c[k * 4 + 2] = (i - SEAM) * 0.9 + 0.01; C.c[k * 4 + 3] = 1.1 * ss(4, 2, abs(i - SEAM)); C.own[k * 2 + 1] = 255 } })
+  // the folds, drawn by hand: body lines go through [degrees (90: middle of the back, 0: his right side), height], sleeve lines through [degrees (0: outside, 90: back, 180: inside, -90: front), metres down the arm]
+  const onBody = ([a, y]) => at(row(y), Math.round((a / 360) * NA)), onArm = (n) => ([a, m]) => first[n] + (clamp(Math.round(((m - M0) / (M1 - M0)) * NM), 1, NM) - 1) * RING + ((Math.round((a / 360) * RING) % RING) + RING) % RING
+  for (const [o, ...p] of BODY_FOLDS) { const q = p.map(onBody); if (q.every((k) => k >= 0)) C.fold(q, o) }
+  SIDES.forEach((_, n) => { for (const [o, ...p] of ARM_FOLDS(n)) C.fold(p.map(onArm(n)), o); for (const [o, ...p] of PULL(n)) C.fold(p.map((q) => (q[2] ? onBody([n ? 180 - q[0] : q[0], q[1]]) : onArm(n)(q))).filter((k) => k >= 0), o) })
+  C.tidy(); C.press(); C.normals()
+  const p = V(), nn = V(), cores = [], bones = [], N = C.N
+  for (let k = 0; k < C.n; k++) {
+    const n = side[k], S = SIDES[n][0], s = SIDES[n][1], t = three(clamp(arm[k])), m = what[k][0] >= 0 ? lerp(M0, M1, what[k][1] / NM) : 0; p.fromArray(P, k * 3); nn.fromArray(N, k * 3); hang(p, nn, n, t); p.toArray(P, k * 3); nn.toArray(N, k * 3); const [x, y, z] = p
+    if (m > 0.2) { const e = three(clamp((m - 0.2) / 0.16)); bones.push(['arm' + S, e[0], 'elb' + S, e[1], 'fore' + S, e[2]]) } else { const b = spineBone(x, y); bones.push(t[2] + t[1] < 0.004 ? b : t[2] > 0.99 ? ['arm' + S, 1] : [b[0], b[1] * t[0], ...(b[2] ? [b[2], b[3] * t[0]] : [b[0], 0]), 'sho' + S, t[1], 'arm' + S, t[2]]) }
+    const a = ss(0.4, 0.9, arm[k]); cores.push([lerp(x * 0.8, 0.2 * s + (x - 0.2 * s) * 0.6, a), y, z * lerp(0.8, 0.6, a)])
+  }
+  const core = (x, y, z) => [x * 0.8, y, z * 0.8]
+  kit.add({ p: P, n: N, c: C.c, t: T }, { bone: (x, y, z, k) => bones[k], core: (x, y, z, k) => cores[k], tone: CLOTH, mark: 1 })
+  // ribbing: every rib stands out by itself; the edge turns in, so it has a thickness
+  const rib = (f, n, nu, o) => kit.add(grid(nu, n * 4, (u, a) => { const v = cos(a * n), e = u < 0.12 ? 1 - u / 0.12 : u > 0.9 ? (u - 0.9) / 0.1 : 0; return [...f(u, a, 1 + v * o.deep - 0.1 * e * e), v + 0.35, 0.55] }), o)
+  rib((u, a, k) => { const y = lerp(-0.094, -0.022, u), q = trunkAt(BODY_CUT, max(y, -0.075), a); return [q[0] * k, y, q[2] * k] }, 60, 7, { bone: 'hips', tone: CLOTH * 0.86, core, deep: 0.012 })
+  for (const [S, s] of SIDES) rib((u, a, k) => { const r = lerp(0.0395, 0.0435, u) * k; return [0.2 * s + cos(a) * r, lerp(-0.118, -0.05, u), sin(a) * r] }, 24, 7, { bone: 'fore' + S, tone: CLOTH * 0.86, core: (a, b, c) => [0.2 * s + (a - 0.2 * s) * 0.6, b, c * 0.6], deep: 0.03 })
+  // the pocket across the front
+  kit.add(patch((u, v) => { const y = lerp(0.165, 0.0, u), a = PI * lerp(1.27, 1.73, v) + (v < 0.5 ? 1 : -1) * 0.16 * ss(0.5, 0, u) * abs(2 * v - 1), q = trunkAt(BODY_CUT, y, a), l = hypot(q[0], q[2]); return [q, [q[0] / l, 0, q[2] / l]] }, 14, 24, 0.012), { bone: spineBone, tone: CLOTH, core })
+  hoodDown(kit, CLOTH)
+}
+const SEAM = 13
+/** The lines he is drawn with: [how, point, point...]. */
+const BODY_FOLDS = [
+  // the back: cloth bags over the ribbing, and hangs from the shoulder blades
+  [{ d: 0.009, w: 0.013, ink: 0.95 }, [28, 0.002], [52, 0.026], [80, 0.02], [106, 0.036]], [{ d: 0.008, w: 0.012 }, [152, 0.0], [132, 0.02], [112, 0.014], [96, 0.0]], [{ d: 0.007, ink: 0.7 }, [150, 0.07], [128, 0.052], [110, 0.058]], [{ d: 0.006, ink: 0.7 }, [34, 0.075], [50, 0.054], [66, 0.056]],
+  [{ d: 0.006, w: 0.014, ink: 0.6 }, [36, 0.25], [48, 0.19], [58, 0.12], [62, 0.085]], [{ d: 0.006, w: 0.014, ink: 0.6 }, [146, 0.26], [134, 0.2], [126, 0.13]], [{ d: 0.005, w: 0.012, ink: 0.55 }, [30, 0.2], [40, 0.14], [44, 0.1]], [{ d: 0.005, ink: 0.5 }, [154, 0.17], [144, 0.12], [140, 0.09]],
+  // the sides: pressed together where he bends
+  [{ d: 0.009, ink: 0.9 }, [-28, 0.13], [-6, 0.105], [16, 0.112], [34, 0.13]], [{ d: 0.008, ink: 0.8 }, [-34, 0.075], [-10, 0.062], [10, 0.07]], [{ d: 0.007 }, [-4, 0.03], [14, 0.022], [30, 0.036]], [{ d: 0.006, ink: 0.6 }, [-18, 0.185], [0, 0.165], [18, 0.172]],
+  [{ d: 0.009, ink: 0.9 }, [208, 0.125], [186, 0.1], [164, 0.108], [148, 0.13]], [{ d: 0.008, ink: 0.8 }, [214, 0.07], [192, 0.058], [170, 0.066]], [{ d: 0.007 }, [184, 0.028], [166, 0.02], [150, 0.034]], [{ d: 0.006, ink: 0.6 }, [200, 0.18], [180, 0.162], [162, 0.17]],
+  // the front, over the pocket
+  [{ d: 0.008, w: 0.013, ink: 0.85 }, [-46, 0.215], [-70, 0.19], [-96, 0.196], [-118, 0.21]], [{ d: 0.007, ink: 0.7 }, [-136, 0.25], [-116, 0.225], [-100, 0.232]], [{ d: 0.006, ink: 0.6 }, [-50, 0.27], [-66, 0.24], [-80, 0.238]], [{ d: 0.006, w: 0.012, ink: 0.55 }, [-128, 0.35], [-116, 0.3], [-108, 0.265]], [{ d: 0.006, w: 0.012, ink: 0.55 }, [-52, 0.36], [-64, 0.31], [-74, 0.28]],
+]
+const ARM_FOLDS = (n) => { const v = n ? 6 : 0, e = n ? 0.006 : 0; return [
+  // the crook of the elbow, and what runs out of it round the back
+  [{ d: 0.01, w: 0.012, ink: 1, head: 0.35, tail: 0.6 }, [-150, 0.262 + e], [-100 + v, 0.276], [-50, 0.27], [-8, 0.25]], [{ d: 0.009, ink: 0.9, head: 0.3, tail: 0.6 }, [-164, 0.296], [-112, 0.3], [-62, 0.303 + e], [-20, 0.318]], [{ d: 0.007, ink: 0.75, tail: 0.6 }, [-128, 0.24], [-86, 0.238], [-48, 0.222], [-22, 0.2 - e]], [{ d: 0.007, ink: 0.7, tail: 0.6 }, [-140, 0.326], [-92, 0.334], [-56, 0.346], [-30, 0.364]], [{ d: 0.006, ink: 0.6, tail: 0.5 }, [178, 0.246], [150, 0.232], [124, 0.206]], [{ d: 0.006, ink: 0.6 }, [170, 0.31], [140, 0.326], [112, 0.35]],
+  [{ d: 0.004, ink: 0.45 }, [40, 0.275], [72, 0.292], [100, 0.286]],
+  // piled up over the cuff
+  [{ d: 0.009, ink: 0.95 }, [-60 + v, 0.452], [-10, 0.462], [44, 0.456], [88, 0.44]], [{ d: 0.009, ink: 0.9 }, [100, 0.462], [150, 0.456], [200, 0.462], [248, 0.45]], [{ d: 0.008, ink: 0.8 }, [-110, 0.424], [-60, 0.432], [-14, 0.424], [20, 0.408]], [{ d: 0.008, ink: 0.75 }, [50, 0.418], [96, 0.408], [140, 0.418], [176, 0.43]], [{ d: 0.006, ink: 0.6 }, [-40, 0.396], [-4, 0.386], [30, 0.376]], [{ d: 0.006, ink: 0.6 }, [150, 0.392], [190, 0.384], [226, 0.396]],
+  // down from the shoulder
+  [{ d: 0.006, w: 0.013, ink: 0.6, tail: 0.6 }, [150, 0.15], [116, 0.18], [84, 0.224], [66, 0.254]], [{ d: 0.005, w: 0.012, ink: 0.5, tail: 0.6 }, [-150, 0.15], [-112, 0.17], [-74, 0.194]],
+] }
+/** Drawn tight out of the armpit when the arm goes up. Points with a third number are on the body. */
+const PULL = () => [
+  [{ pull: 1, w: 0.01, ink: 0.95, head: 0.12, tail: 0.75 }, [160, 0.1], [134, 0.08], [100, 0.07], [70, 0.075]], [{ pull: 1, w: 0.01, ink: 0.8, head: 0.12, tail: 0.75 }, [168, 0.125], [146, 0.13], [118, 0.145], [92, 0.17]],
+  [{ pull: 1, w: 0.01, ink: 0.95, head: 0.12, tail: 0.75 }, [-160, 0.1], [-134, 0.078], [-104, 0.066], [-76, 0.07]], [{ pull: 1, w: 0.01, ink: 0.8, head: 0.12, tail: 0.75 }, [-166, 0.125], [-142, 0.13], [-116, 0.146]],
+  [{ pull: 1, w: 0.011, ink: 0.95, head: 0.2, tail: 0.75 }, [30, 0.285, 1], [42, 0.3, 1], [56, 0.335, 1], [66, 0.372, 1]], [{ pull: 1, w: 0.011, ink: 0.8, head: 0.2, tail: 0.75 }, [29, 0.25, 1], [42, 0.242, 1], [56, 0.236, 1]], [{ pull: 1, w: 0.011, ink: 0.8, head: 0.2, tail: 0.75 }, [20, 0.24, 1], [25, 0.2, 1], [31, 0.16, 1], [35, 0.132, 1]],
+  [{ pull: 1, w: 0.011, ink: 0.95, head: 0.2, tail: 0.75 }, [-31, 0.29, 1], [-44, 0.31, 1], [-58, 0.345, 1], [-70, 0.385, 1]], [{ pull: 1, w: 0.011, ink: 0.8, head: 0.2, tail: 0.75 }, [-30, 0.255, 1], [-46, 0.255, 1], [-62, 0.265, 1]], [{ pull: 1, w: 0.011, ink: 0.7, head: 0.2, tail: 0.75 }, [-19, 0.24, 1], [-23, 0.2, 1], [-30, 0.165, 1]],
+]
+/** The hood, down: a thick rim that stands off the neck, a hollow behind it, and a bag of cloth that sags down the back. */
+const hoodDown = (kit, CLOTH) => {
+  const NU = 46, NA = 128, P = [], T = [], shape = (a) => {
+    const s = sin(a), b = ss(-0.25, 1, s), f = ss(-0.2, -1, s), rr = lerp(lerp(0.096, 0.126, b), 0.088, f), top = lerp(lerp(0.548, 0.6, b), 0.488, f ** 1.3), ro = lerp(lerp(0.134, 0.19, b ** 1.3), 0.122, f), low = lerp(lerp(0.462, 0.318, b ** 2.4), 0.43, f), z0 = 0.004
+    const K = curve([0, 0.062, 0.475], [0.1, 0.07, lerp(0.5, 0.52, b) - 0.05 * f], [0.26, rr - 0.012, top - 0.012], [0.31, rr - 0.006, top - 0.001], [0.35, rr + 0.004, top], [0.39, rr + 0.011, top - 0.007], [0.43, rr + 0.009, top - 0.018], [0.6, lerp(rr, ro, 0.8), lerp(top, low, 0.3)], [0.78, ro, lerp(top, low, 0.62)], [0.92, ro * 0.95, low + 0.012], [1, ro * 0.74, low + 0.012]); return (u) => { const [r, y] = K(u); return [cos(a) * r * 1.05, y, sin(a) * r + z0] }
+  }
+  const round = Array.from({ length: NA }, (_, j) => shape((j / NA) * TAU)); for (let i = 0; i <= NU; i++) for (let j = 0; j < NA; j++) P.push(...round[j](i / NU)); for (let i = 0; i < NU; i++) for (let j = 0; j < NA; j++) { const k = i * NA + j, l = i * NA + ((j + 1) % NA); T.push(k, l, k + NA, l, l + NA, k + NA) }
+  const C = new Cloth(P, T), at = ([a, u]) => clamp(Math.round(u * NU), 0, NU) * NA + ((Math.round((a / 360) * NA) % NA) + NA) % NA; C.normals()
+  for (const [o, ...p] of HOOD_FOLDS) C.fold(p.map(at), o); C.press(); C.normals()
+  for (let i = 0; i <= NU; i++) for (let j = 0; j < NA; j++) { const k = i * NA + j, d = i - 19.5; if (abs(d) < 3) { C.c[k * 4] = d * 0.8 + 0.01; C.c[k * 4 + 1] = 0.9 * ss(3, 1.5, abs(d)); C.own[k * 2] = 255 } } C.tidy() // stitching under the rim
+  kit.add({ p: P, n: C.N, c: C.c, t: T }, { bone: (x, y) => mixBone('chest', 'neck', 0.55 * ss(0.49, 0.58, y)), tone: CLOTH, core: (x, y, z) => [x * 0.6, lerp(0.42, y, 0.6), z * 0.5], wait: -0.12 })
+  for (const s of [-1, 1]) { // eyelets, and the strings with their knots
+    const o = { bone: 'chest', tone: 1, core: (x, y, z) => [x * 0.8, y, z * 0.8] }
+    kit.add(sweep([[s * 0.04, 0.462, -0.098], [s * 0.043, 0.452, -0.115], [s * 0.045, 0.42, -0.128], [s * 0.05, 0.36, -0.143], [s * 0.047, s > 0 ? 0.27 : 0.295, -0.156]], 34, 7, () => V(0, 0, -1), (u, a) => { const r = u > 0.93 ? 0.0046 : u > 0.89 ? 0.0056 : 0.0033; return [cos(a) * r, sin(a) * r, sin(u * 150 + a), 0.35] }), o)
+    kit.add(sweep(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU; return [s * 0.04 + cos(a) * 0.0055, 0.464 + sin(a) * 0.0052, -0.1005 - cos(a) * s * -0.0015] }), 16, 6, (p) => V(p.x - s * 0.04, p.y - 0.464, 0).normalize(), (u, a) => [cos(a) * 0.0018, sin(a) * 0.0018]), { ...o, tone: 0.5, hard: 1 })
+  }
+}
+const HOOD_FOLDS = [ // [degrees, how far from the neck over the rim to the bottom, 0 to 1]
+  [{ d: 0.01, w: 0.013, ink: 0.95 }, [22, 0.5], [50, 0.6], [88, 0.67], [128, 0.6], [156, 0.5]], [{ d: 0.009, w: 0.012, ink: 0.85 }, [40, 0.76], [70, 0.83], [104, 0.84], [136, 0.75]], [{ d: 0.008, ink: 0.75 }, [60, 0.53], [84, 0.56], [112, 0.53]], [{ d: 0.007, ink: 0.7 }, [14, 0.64], [34, 0.71], [52, 0.75]], [{ d: 0.007, ink: 0.7 }, [168, 0.62], [148, 0.7], [128, 0.73]],
+  [{ d: 0.007, ink: 0.75 }, [-6, 0.5], [-24, 0.62], [-40, 0.78]], [{ d: 0.007, ink: 0.75 }, [186, 0.5], [204, 0.62], [220, 0.78]], [{ d: 0.006, ink: 0.6 }, [4, 0.72], [-14, 0.84], [-30, 0.92]], [{ d: 0.006, ink: 0.6 }, [178, 0.72], [196, 0.84], [212, 0.92]], [{ d: 0.006, ink: 0.55 }, [60, 0.08], [90, 0.16], [120, 0.08]],
+]
+/* ------------------------------------------------------------------ bare hands: one skin over the bones, meshed once and mirrored */
+
+const BENT = [0.7, 0.85, 0.5], BENT_THUMB = [0.12, 0.3] // how far the joints are bent while it is made: halfway between flat and a fist
+const long = (x, y, z) => sqrt(x * x + y * y + z * z) // many times faster than Math.hypot
+const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25 }
+/** Distance to a bar from a to b, thicker at one end than at the other. */
+const bar = (x, y, z, a, b, r0, r1) => { const ex = b.x - a.x, ey = b.y - a.y, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (y - a.y) * ey + (z - a.z) * ez) / (ex * ex + ey * ey + ez * ez)); return long(x - a.x - ex * t, y - a.y - ey * t, z - a.z - ez * t) - r0 - (r1 - r0) * t }
+/** The surface where f is zero, inside a box, in cells of size s (surface nets). Only looks closely where the surface can be. */
+const net = (f, lo, hi, s) => {
+  const B4 = 4, n = [0, 1, 2].map((j) => ceil((hi[j] - lo[j]) / s / B4) * B4 + 1), [nx, ny, nz] = n, D = new Float32Array(nx * ny * nz).fill(1), ix = (i, j, k) => i + nx * (j + ny * k), reach = s * B4 * 0.88, busy = []
+  for (let k = 0; k < nz - 1; k += B4) for (let j = 0; j < ny - 1; j += B4) for (let i = 0; i < nx - 1; i += B4) { const d = f(lo[0] + (i + 2) * s, lo[1] + (j + 2) * s, lo[2] + (k + 2) * s); if (abs(d) > reach) { if (d < 0) for (let c = 0; c <= B4; c++) for (let b = 0; b <= B4; b++) for (let a = 0; a <= B4; a++) { const q = ix(i + a, j + b, k + c); if (D[q] === 1) D[q] = -1 } continue } busy.push([i, j, k]); for (let c = 0; c <= B4; c++) for (let b = 0; b <= B4; b++) for (let a = 0; a <= B4; a++) { const q = ix(i + a, j + b, k + c); if (abs(D[q]) === 1) D[q] = f(lo[0] + (i + a) * s, lo[1] + (j + b) * s, lo[2] + (k + c) * s) } }
+  const id = new Int32Array(D.length).fill(-1), P = [], T = [], E8 = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8), step = [1, nx, nx * ny]
+  const cells = (f) => { for (const [i, j, k] of busy) for (let c = 0; c < B4; c++) for (let b = 0; b < B4; b++) for (let a = 0; a < B4; a++) f(i + a, j + b, k + c) }
+  cells((i, j, k) => {
+    const o = ix(i, j, k); let neg = 0; for (let c = 0; c < 8; c++) { v[c] = D[o + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * nx * ny]; if (v[c] < 0) neg++ } if (!neg || neg === 8) return
+    let x = 0, y = 0, z = 0, m = 0; for (let e = 0; e < 12; e++) { const a = E8[e][0], b = E8[e][1]; if (v[a] < 0 === v[b] < 0) continue; const t = v[a] / (v[a] - v[b]); x += lerp(a & 1, b & 1, t); y += lerp(a >> 1 & 1, b >> 1 & 1, t); z += lerp(a >> 2, b >> 2, t); m++ }
+    id[o] = P.length / 3; P.push(lo[0] + (i + x / m) * s, lo[1] + (j + y / m) * s, lo[2] + (k + z / m) * s)
+  })
+  cells((i, j, k) => { if (!i || !j || !k) return; const o = ix(i, j, k), d = D[o] < 0; for (let e = 0; e < 3; e++) if (d !== D[o + step[e]] < 0) { const u = step[(e + 1) % 3], w = step[(e + 2) % 3], a = id[o - u - w], b = id[o - w], c = id[o - u], g = id[o]; if (a < 0 || b < 0 || c < 0 || g < 0) continue; d ? T.push(a, b, c, b, g, c) : T.push(a, c, b, b, c, g) } })
+  return { P, T }
+}
+let HAND // made once
+/** A right hand, from the wrist bone, at rest: { p, n, c, t, b } with b the bones and weights, for each side. */
+const makeHand = () => {
+  const turn = (at, q) => { const m = new THREE.Matrix4().makeRotationFromQuaternion(q); return m.setPosition(at.clone().sub(at.clone().applyMatrix4(m))) }, bend = (at, a) => turn(at, new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -a)), mul = (a, b) => a.clone().multiply(b)
+  const fingers = FINGERS.map(([z, y, l, k], i) => { // joints as they are while it is made, and the turns that took them there
+    const d = i < 4 ? V(0, -1, 0) : V(...THUMB).normalize(), a = V(i < 4 ? 0 : -0.014, y, z), at = (q) => a.clone().addScaledVector(d, q), b = at(l * 0.5), c = at(l * 0.79), e = at(i < 4 ? l - 0.001 : l * 1.1), F = bend(a, i < 4 ? BENT[0] : BENT_THUMB[0]), G = mul(F, bend(b, i < 4 ? BENT[1] : BENT_THUMB[1])), H = i < 4 ? mul(G, bend(c, BENT[2])) : G
+    const J = [a.clone(), b.clone().applyMatrix4(F), c.clone().applyMatrix4(G), e.clone().applyMatrix4(H)], dirs = [0, 1, 2].map((q) => J[q + 1].clone().sub(J[q]).normalize()), backs = dirs.map((u) => u.clone().cross(V(0, 0, 1)).negate().normalize()); if (i === 4) backs.forEach((n) => n.set(0.55, 0.1, -0.8)) // the thumb nail looks forward
+    dirs.forEach((u, q) => backs[q].addScaledVector(u, -backs[q].dot(u)).normalize()); return { i, k, l, J, M: [F, G, H], dirs, backs, along: dirs.map((u, q) => u.clone().add(q ? dirs[q - 1] : i < 4 ? V(0, -1, 0) : u).normalize()), out: backs.map((u, q) => u.clone().add(backs[max(0, q - 1)]).normalize()) }
+  })
+  const W0 = V(0.001, 0.07, -0.011), W1 = V(0.001, -0.004, -0.013), W2 = V(0.001, 0.07, 0.011), W3 = V(0.001, -0.004, 0.012), mc = fingers.slice(0, 4).map((f, i) => [V(0.0005, -0.012, lerp(-0.015, 0.015, i / 3)), f.J[0].clone().add(V(-0.001, 0.002, 0))])
+  const heel = [V(-0.007, -0.012, 0.015), V(-0.009, -0.07, 0.027)], ball = [V(-0.006, -0.008, -0.014), fingers[4].J[0].clone().add(V(0.002, 0.004, 0.004))], pad = [V(-0.008, -0.078, -0.024), V(-0.008, -0.078, 0.02)], web = [V(-0.007, -0.05, -0.018), V(-0.009, -0.05, -0.036)]
+  const palm = (x, y, z) => { let d = smin(bar(x, y, z, W0, W1, 0.0205, 0.0185), bar(x, y, z, W2, W3, 0.0195, 0.0175), 0.014); for (const [a, b] of mc) d = smin(d, bar(x, y, z, a, b, 0.0145, 0.0108), 0.0085); d = smin(d, bar(x, y, z, ...heel, 0.0145, 0.0125), 0.014); d = smin(d, bar(x, y, z, ...ball, 0.0145, 0.0135), 0.016); d = smin(d, bar(x, y, z, ...pad, 0.0095, 0.009), 0.013); return smin(d, bar(x, y, z, ...web, 0.0085, 0.006), 0.016) }
+  const one = (f, x, y, z) => { const [a, b, c, e] = f.J, r = f.k * 0.0093, t = f.i === 4; if (!t) z = a.z + (z - a.z) * 0.87; // broader than they are thick
+    let d = smin(bar(x, y, z, a, b, r * (t ? 1.12 : 1.12), r * (t ? 0.93 : 0.95)), bar(x, y, z, b, c, r * (t ? 1 : 0.95), r * (t ? 1.02 : 0.86)), 0.003); d = smin(d, bar(x, y, z, c, e, r * (t ? 1.02 : 0.87), r * (t ? 0.74 : 0.72)), 0.003); const kn = f.kn ||= [b, c].map((p, q) => p.clone().addScaledVector(f.backs[q].clone().add(f.backs[q + 1]).normalize(), r * 0.2)), pb = f.pb ||= f.J[0].clone().addScaledVector(V(1, 0, 0), 0.0016); if (!t) { const m = f.mid ||= a.clone().lerp(b, 0.52), w = (x - m.x) ** 2 + (y - m.y) ** 2 + (z - m.z) ** 2; d = smin(d + 0.0007 * exp(-w / 1.3e-4), long(x - kn[0].x, y - kn[0].y, abs(z - kn[0].z) - 0.0015) - r * 0.86, 0.0028); d = smin(d, long(x - pb.x, y - pb.y, z - pb.z) - 0.0112, 0.006) } return d }
+  const all = (x, y, z) => { const q = palm(x, y, z); let d = q; for (const f of fingers) { const m = f.J[1], far = long(x - m.x, y - m.y, z - m.z) - 0.056; if (far > d + 0.008 || far > 0.02) { d = min(d, far); continue } d = min(d, smin(q, one(f, x, y, z), 0.0075)) } return d }
+  const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const f of fingers) for (const p of f.J) p.toArray().forEach((v, j) => { lo[j] = min(lo[j], v - 0.016); hi[j] = max(hi[j], v + 0.016) }); hi[1] = 0.05; lo[0] = min(lo[0], -0.03); hi[0] = max(hi[0], 0.03); hi[2] = max(hi[2], 0.05)
+  const { P, T } = net(all, lo, hi, 0.0024), n = [], c = [], b = [], p = V(), nn = V(), q = V(), W = new THREE.Matrix4()
+  let N = facing(P, T); for (let k = 0; k < P.length; k += 3) { const d = all(P[k], P[k + 1], P[k + 2]); for (let j = 0; j < 3; j++) P[k + j] -= N[k + j] * d } N = facing(P, T) // onto the true surface
+  for (let k = 0; k < P.length; k += 3) {
+    p.fromArray(P, k); nn.fromArray(N, k)
+    let f = fingers[0], m = 1e9; for (const g of fingers) { const d = one(g, p.x, p.y, p.z); if (d < m) { m = d; f = g } } // whose finger is this
+    const turned = (j, r) => ss(-r, r, q.copy(p).sub(f.J[j]).dot(f.along[j])), thumb = f.i === 4, near = ss(0.012, 0.002, m)
+    const wf = turned(0, thumb ? 0.016 : 0.011) * near, wg = turned(1, 0.0062) * near, wh = thumb ? 0 : turned(2, 0.005) * near, arm = p.y > 0 ? ss(-0.004, 0.034, p.y) : 0, ws = [1 - wf, wf * (1 - wg), wf * wg * (1 - wh), wf * wg * wh]
+    const o = W.elements; for (let i = 0; i < 16; i++) o[i] = ws[0] * I4.elements[i] + ws[1] * f.M[0].elements[i] + ws[2] * f.M[1].elements[i] + ws[3] * f.M[2].elements[i]
+    // ink: wrinkles over the joints, nails, tendons, the lines of the palm
+    let c1 = 1, g1 = 0, c2 = 1, g2 = 0; const J = (j) => [q.copy(p).sub(f.J[j]).dot(f.along[j]), nn.dot(f.out[j])]
+    if (near > 0.5 && !thumb) { const [t1, k1] = J(1), [t2, k2] = J(2); if (abs(t1) < 0.006) { c1 = (abs(t1 + 0.0004) - 0.0019) * 420; g1 = 0.62 * ss(0.6, 0.92, k1) * ss(0.006, 0.003, abs(t1)) } else if (abs(t2) < 0.004) { c1 = t2 * 420; g1 = 0.5 * ss(0.6, 0.92, k2) * ss(0.004, 0.002, abs(t2)) } if (k1 < 0 && abs(t1) < 0.005) { c2 = t1 * 400; g2 = 0.55 * ss(0, -0.5, k1) * ss(0.005, 0.002, abs(t1)) } }
+    if (thumb && near > 0.5) { const [t1, k1] = J(1); if (abs(t1) < 0.006) { c1 = (abs(t1) - 0.0019) * 420; g1 = 0.55 * ss(0.3, 0.7, abs(k1)) * ss(0.006, 0.003, abs(t1)) } }
+    { const j = thumb ? 1 : 2, e = v6.copy(p).sub(f.J[3]), u = e.dot(f.dirs[j]), s = e.dot(q.copy(f.dirs[j]).cross(f.backs[j])), bk = nn.dot(f.backs[j]), r = f.k * 0.0091; if (near > 0.5 && u > -0.0125 && bk > 0.1) { const el = (abs((u + 0.0035) / 0.0072) ** 2.6 + abs(s / (r * 0.66)) ** 2.6) ** (1 / 2.6); if (el < 1.5) { c2 = (el - 1) * 3; g2 = 0.6 * ss(0.15, 0.4, bk) * ss(1.5, 1.2, el) } } }
+    if (near < 0.6 && nn.x > 0.3 && p.y < -0.018) { let bd = 9; mc.forEach(([a, e], i) => { const t = clamp((p.y - a.y) / (e.y - a.y)), z = p.z - lerp(a.z, e.z, t); if (abs(z) < abs(bd)) { bd = z; g2 = 0.4 * ss(0.25, 0.5, t) * ss(1, 0.8, t) } }); c2 = (bd - 0.002) * 260; g2 *= ss(0.007, 0.004, abs(bd)) }
+    if (near < 0.7 && nn.x < -0.35) { const l1 = p.y + 0.073 + 5 * (p.z + 0.012) ** 2 * (p.z < -0.012 ? 6 : 1), l2 = hypot(p.y + 0.035, p.z + 0.04) - 0.036; if (abs(l1) < 0.006) { c1 = l1 * 300; g1 = 0.5 * ss(0.006, 0.003, abs(l1)) } if (abs(l2) < 0.006) { c2 = l2 * 300; g2 = 0.6 * ss(0.006, 0.003, abs(l2)) * ss(-0.075, -0.06, p.y) } }
+    W.invert(); p.applyMatrix4(W).toArray(P, k); nn.transformDirection(W); n.push(nn.x, nn.y, nn.z); c.push(c1, g1, c2, g2)
+    b.push(arm > 0 ? ['hand', 1 - arm, 'fore', arm] : [`f${f.i}`, ws[1], `g${f.i}`, ws[2], ...(thumb ? ['hand', ws[0]] : [`h${f.i}`, ws[3], 'hand', ws[0]])])
+  }
+  const full = {}; return { p: P, n, c, t: T, b: Object.fromEntries(SIDES.map(([S]) => [S, b.map((a) => a.map((v) => (typeof v === 'string' ? (full[v + S] ||= v + S) : v)))])) }
+}
+const bareHand = (kit, S, s, tone) => {
+  const h = (HAND ||= makeHand()), X = 0.2 * s, Y = -0.115; kit.add({ p: h.p.map((v, i) => (i % 3 === 0 ? X + s * v : i % 3 === 1 ? Y + v : v)), n: h.n.map((v, i) => (i % 3 ? v : v * s)), c: h.c, t: h.t }, { bone: (x, y, z, k) => h.b[S][k], tone, core: (x, y, z) => [X + (x - X) * 0.5, Y + (y - Y) * 0.8, z * 0.7] })
+}
+
 /* ------------------------------------------------------------------ clothes */
 
-/** Which way hair grows from: true where the scalp (a direction from the middle of the skull) has hair. */
-const hairy = (x, y, z) => (y > 0.52 ? true : y > -0.18 ? z > lerp(-0.22, -0.78, (y + 0.18) / 0.7) : y > -0.78 && z > 0.12)
+/** The skull: `scalp` gives the point of it in a direction from its middle. */
 const SKULL = V(0, 0.712, 0), scalp = (d, k = 1) => V(d.x * 0.077 * k, SKULL.y + d.y * 0.108 * k, d.z * 0.096 * k)
 
 /** Kartik at the desk: oversized pale hoodie with the hood down, dark curls, headphones, glasses. The print on the back is drawn by the shader. */
-const makeClothes = () => {
+const makeClothes = (hair) => {
   const kit = new Kit(), CLOTH = 0.92, JEAN = 0.3, STAY = 9, core = (x, y, z) => [x * 0.8, y, z * 0.8] // STAY: does not shrink when the suit comes
-  const T = curve([-0.075, 0.178, 0.135, 0.138], [-0.03, 0.186, 0.142, 0.144], [0.03, 0.216, 0.17, 0.172], [0.14, 0.208, 0.158, 0.166], [0.28, 0.212, 0.146, 0.16], [0.38, 0.212, 0.13, 0.148], [0.43, 0.198, 0.108, 0.126], [0.47, 0.158, 0.09, 0.104], [0.5, 0.11, 0.082, 0.092], [0.53, 0.085, 0.07, 0.076])
-  kit.add(trunk({ K: T, y0: -0.035, y1: 0.53, nu: 80, na: 76, fold: folds({ len: 0.05, warp: 1.7, seed: 3, gate: 0.32, tilt: 10, k: 8 }), amp: (y, a) => 0.02 * (0.35 + 0.9 * ss(0.2, 0.02, y) + 0.25 * ss(0.3, 0.42, y)) * (sin(a) > 0 ? lerp(1, 0.35, ss(0.13, 0.22, y)) : 1) }), { bone: spineBone, tone: CLOTH, core, mark: 1 })
-  kit.add(grid(6, 96, (u, a) => { const y = lerp(-0.092, -0.026, u), q = trunkAt(T, max(y, -0.075), a), r = 1.0 + 0.012 * abs(sin(a * 24)) - (u === 0 || u === 1 ? 0.12 : 0); return [q[0] * r, y, q[2] * r, cos(a * 48), 0.5] }), { bone: 'hips', tone: CLOTH * 0.82, core })
-  kit.add(patch((u, v) => { const y = lerp(0.17, 0.0, u), a = PI * lerp(1.27, 1.73, v), q = trunkAt(T, y, a), l = hypot(q[0], q[2]); return [q, [q[0] / l, 0, q[2] / l]] }, 8, 14, 0.012), { bone: spineBone, tone: CLOTH, core })
-  // the hood, down: a thick roll round the neck that hangs as a pouch at the back
-  const roll = (u, a) => { const s = sin(a), b = ss(-0.35, 1, s), f = ss(0.25, -1, s), top = lerp(lerp(0.556, 0.592, b), 0.545, f), low = lerp(lerp(0.47, 0.3, b ** 3.2), 0.435, f), ro = lerp(lerp(0.138, 0.188, b ** 1.4), 0.118, f), ri = lerp(0.068, 0.076, b); return curve([0, ri * 0.92, 0.47], [0.16, ri, top - 0.022], [0.32, lerp(ri, ro, 0.38), top], [0.54, ro * 0.92, lerp(top, low, 0.24)], [0.8, ro, lerp(top, low, 0.72)], [0.93, ro * 0.93, low], [1, ro * 0.66, low + 0.025])(u) }
-  const hf = folds({ len: 0.034, warp: 1.9, seed: 21, gate: 0.12, k: 8 }), hoodDown = { bone: (x, y) => mixBone('chest', 'neck', 0.6 * ss(0.5, 0.58, y)), tone: CLOTH, core: (x, y, z) => [x * 0.6, lerp(0.42, y, 0.6), z * 0.5], wait: -0.12 }
-  kit.add(grid(44, 76, (u, a) => { const [r, y] = roll(u, a), b = ss(0, 1, sin(a)), f = hf(cos(a) * 0.14, u * lerp(0.17, 0.36, b), sin(a) * 0.14), d = (f[0] - 0.7) * 0.02 * ss(0.12, 0.3, u) * ss(1, 0.9, u); return [cos(a) * (r + d) * 1.04, y + d * 0.3, sin(a) * (r + d), f[1], f[2] * ss(0.1, 0.2, u), f[3], f[4] * ss(0.1, 0.2, u) * b] }), hoodDown)
-  const lip = []; for (let i = 0; i <= 26; i++) { const a = -PI / 2 + lerp(0.3, TAU - 0.3, i / 26), e = ss(3, 0, min(i, 26 - i)), [r, y] = roll(0.27, a); lip.push([cos(a) * (r + e * 0.012) * 1.04, y + 0.004 - e * 0.02, sin(a) * (r + e * 0.018)]) }
-  kit.add(sweep(lip, 64, 8, (p) => V(p.x * 0.4, 0.08, p.z * 0.4), (u, a) => { const q = u === 0 || u === 1 ? 0.3 : 1; return [cos(a) * 0.0105 * q, sin(a) * 0.0145 * q, sin(a - 0.5), 0.6] }), hoodDown)
+  hoodie(kit, CLOTH)
   // neck, and a face that is only a shape
   const skin = { wait: STAY, tone: 0.17, bone: (x, y) => mixBone('neck', 'head', ss(0.53, 0.6, y)) }
-  kit.add(grid(8, 24, (u, a) => [cos(a) * 0.054, lerp(0.44, 0.65, u), sin(a) * 0.057 + 0.012]), { ...skin, tone: 0.26 })
+  kit.add(grid(16, 32, (u, a) => { const s = sin(a), k = 1 + 0.16 * ss(0.4, 0, u) * (s > 0 ? 1 : 0.5) + 0.05 * ss(0.7, 1, u), t = (s < 0 ? 1 : -1) * (abs(cos(a)) - lerp(0.2, 0.86, u)); return [cos(a) * 0.052 * k, lerp(0.44, 0.65, u), s * 0.056 * k + 0.012 - 0.003 * ss(0.3, 0, abs(cos(a))) * (s < 0 ? 1 : 0) * ss(0.2, 0.5, u), s < 0 ? t * 6 : 1, s < 0 ? 0.7 * ss(0, 0.15, u) * ss(0.95, 0.7, u) : 0] }), { ...skin, tone: 0.26 }) // with the two cords that run down to the collar bones
   const shell = (k, f) => grid(28, 36, (u, a) => { const y = cos(u * PI), r = sin(u * PI), d = V(cos(a) * r, y, sin(a) * r), j = ss(0, -1, y), q = scalp(d, k * f(d)); return [q.x * (1 - 0.14 * j), q.y - 0.014 * j, q.z * (d.z > 0 ? 1 - 0.42 * j : 1) - 0.034 * ss(-0.3, -1, y)] })
-  kit.add(shell(1, () => 1), skin); kit.add(shell(1.07, (d) => (hairy(d.x, d.y, d.z) ? 1 : 0.86)), { ...skin, tone: 0.16, hard: 2, bone: 'head' })
-  // curls: fat wavy locks, flat like brush strokes, that lift off the scalp and fall away from the crown; then a fringe
-  const crown = V(0.1, 0.84, 0.52).normalize(), taper = curve([0, 0.7], [0.35, 1], [0.7, 0.72], [1, 0.03])
-  const lock = (d, i, { L, up, turn, w = 1, way }) => {
-    const j = (n) => rnd(i * 7.31 + n * 3.7), N = V(d.x / 0.077, d.y / 0.108, d.z / 0.096).normalize(), t = way || crown.clone().negate().add(V(0, -0.3, 0)); t.addScaledVector(N, -t.dot(N)).normalize().applyAxisAngle(N, turn)
-    const S = N.clone().cross(t), p = scalp(d, 1.03), c = (noise(d.x * 3 + 7, d.y * 3, d.z * 3) > 0.5 ? 1 : -1) * L * lerp(0.12, 0.26, j(5)), R = lerp(0.016, 0.0235, j(6)) * w, at = (n, l, s) => { const q = p.clone().addScaledVector(N, n * up).addScaledVector(t, l * L).addScaledVector(S, s * c); return [q.x, q.y, q.z] }
-    kit.add(sweep([at(-0.4, 0, 0), at(0.7, 0.18, 0.5), at(1, 0.42, 1), at(0.85, 0.66, 0.1), at(0.55, 0.86, -0.9), at(0.7, 1, -0.4)], 12, 8, () => N.clone(), (u, a) => { const q = R * taper(u)[0]; return [cos(a) * q * 0.62, sin(a) * q * 1.1, sin(a - 0.55), u < 0.9 ? 0.7 : 0, sin(a + 0.4), u > 0.25 && u < 0.8 ? 0.45 : 0] }), { bone: 'head', wait: STAY, hard: 2, tone: lerp(0.24, 0.42, j(7)) })
-  }
-  for (let i = 0; i < 190; i++) {
-    const y = 1 - ((i + 0.5) / 190) * 2, r = sqrt(1 - y * y), d = V(cos(i * 2.39996) * r, y, sin(i * 2.39996) * r), j = (n) => rnd(i * 5.17 + n * 2.9); if (!hairy(d.x, d.y, d.z)) continue
-    const cup = abs(d.x) > 0.74 && abs(d.y) < 0.46 && abs(d.z) < 0.52, band = abs(d.z) < 0.24 && d.y > 0.1, low = d.y < -0.1
-    lock(d, i, { L: lerp(0.062, 0.105, j(2)) * (cup ? 0.5 : low ? 1.05 : d.z < -0.3 && d.y < 0.85 ? 0.68 : 1), up: (0.014 + 0.026 * j(3) ** 1.6 + 0.014 * max(0, d.y)) * (cup ? 0.2 : band ? 0.7 : low ? 0.8 : 1), turn: (noise(d.x * 2.3 + 4, d.y * 2.3 + 9, d.z * 2.3) - 0.5) * 4 + (j(1) - 0.5) * 0.6 })
-  }
-  for (let i = 0; i < 18; i++) { const x = (((i * 0.618) % 1) - 0.5) * 1.5, y = lerp(0.62, 0.78, rnd(i + 3)); lock(V(x, y, -sqrt(max(0.05, 1 - x * x - y * y))).normalize(), 900 + i, { L: lerp(0.042, 0.062, rnd(i + 40)), up: 0.012 + 0.012 * rnd(i + 60), turn: x * 0.5 + (rnd(i + 80) - 0.5) * 0.7, w: 0.9, way: V(0.25, -1, -0.3) }) }
+  kit.add(shell(1, () => 1), skin); const cap = shell(1.07, (d) => (hairy(d.x, d.y, d.z) ? 1 : 0.86)); cap.c = cap.c.map((_, i) => (i % 4 < 2 ? 0.5 : 0)); kit.add(cap, { ...skin, hard: 2, bone: 'head' }) // the depths of the hair: black
+  kit.add(makeHair(hair), { bone: 'head', wait: STAY, hard: 2, tone: 0.4 })
   // headphones
   const phones = { bone: 'head', wait: STAY, hard: 1 }
-  kit.add(strap([[-0.107, 0.72, 0.006], [-0.107, 0.77, 0.006], [-0.088, 0.826, 0.006], [-0.046, 0.86, 0.006], [0, 0.869, 0.006], [0.046, 0.86, 0.006], [0.088, 0.826, 0.006], [0.107, 0.77, 0.006], [0.107, 0.72, 0.006]], 0.03, 0.013, (p) => V(p.x, p.y - 0.75, 0), 40), { ...phones, tone: 0.42 })
+  const over = (k, w, h, tone, dy = 0, m = 48, c) => kit.add(sweep([[-0.107, 0.735, 0.006], [-0.107, 0.77, 0.006], [-0.088, 0.826, 0.006], [-0.046, 0.86, 0.006], [0, 0.869, 0.006], [0.046, 0.86, 0.006], [0.088, 0.826, 0.006], [0.107, 0.77, 0.006], [0.107, 0.735, 0.006]].map(([x, y, z]) => [x * k, 0.75 + (y - 0.75) * k + dy, z]), m, 16, (p) => V(p.x, p.y - 0.75, 0), (u, a) => { const q = u === 0 || u === 1 ? 0.2 : 1, x = cos(a), z = sin(a); return [sign(x) * abs(x) ** 0.6 * h * q, sign(z) * abs(z) ** 0.5 * w * q, ...(c ? c(u, a) : [])] }), { ...phones, tone })
+  over(1.012, 0.0135, 0.003, 0.46, 0, 48, (u, a) => [(abs(sin(a)) - 0.8) * 5, cos(a) > 0 ? 0.6 : 0]); over(0.962, 0.0115, 0.0055, 0.2, 0.001, 72, (u) => [sin(u * 130), u > 0.2 && u < 0.8 ? 0.5 : 0]) // a sprung band, stitched, and the quilted pad under it
   for (const [S, s] of SIDES) {
     const cup = M(s * 0.078, 0.704, 0.008, 0, s * 0.08, -s * PI / 2 - s * 0.04, 1.2, 1, 1)
-    kit.add(lathe([[0.02, 0], [0.038, 0], [0.043, 0.005], [0.043, 0.014], [0.037, 0.019], [0.02, 0.019]], 28), { ...phones, m: cup, tone: 0.16 })
-    kit.add(lathe([[0.034, 0.017], [0.0405, 0.021], [0.0405, 0.034], [0.035, 0.043], [0.026, 0.045], [0.026, 0.042], [0, 0.042]], 28), { ...phones, m: cup, tone: 0.32 })
-    kit.add(box(0.012, 0.05, 0.02, 0.004), { ...phones, m: M(s * 0.111, 0.752, 0.006), tone: 0.45 })
+    const pad = curve([0, 0.021, 0.004], [0.2, 0.024, -0.002], [0.5, 0.036, -0.002], [0.75, 0.0435, 0.004], [0.9, 0.043, 0.013], [1, 0.037, 0.017])
+    kit.add(grid(12, 44, (u, a) => { const [r, y] = pad(u), w = 1 + 0.018 * sin(a * 11 + 2 * sin(a * 3)) * sin(u * PI); return [cos(a) * r * w, y, sin(a) * r * w, sin(a * 11 + 2 * sin(a * 3)), 0.45 * sin(u * PI)] }), { ...phones, hard: 0, m: cup, tone: 0.2 }) // the soft ring, creased
+    kit.add(lathe([[0.034, 0.016], [0.0412, 0.018], [0.0412, 0.0215], [0.0398, 0.0215], [0.0398, 0.0235], [0.0412, 0.0235], [0.0412, 0.032], [0.0385, 0.0375], [0.0335, 0.041], [0.0335, 0.0395], [0.031, 0.0395], [0.031, 0.043], [0.022, 0.0452], [0.012, 0.0458], [0.012, 0.0445], [0, 0.0445]], 44), { ...phones, m: cup, tone: 0.34 })
+    // the fork that holds the cup, its two pins, and the sliding arm with its notches
+    kit.add(sweep(Array.from({ length: 11 }, (_, i) => { const a = lerp(-0.12, PI + 0.12, i / 10); return [s * (0.107 + 0.012 * sin(a) * 0.4), 0.704 + sin(a) * 0.0475, 0.008 + cos(a) * 0.0475] }), 30, 8, (p) => V(s, 0, 0), (u, a) => { const q = u === 0 || u === 1 ? 0.3 : 1; return [cos(a) * 0.0026 * q, sin(a) * 0.0042 * q] }), { ...phones, tone: 0.5 })
+    for (const z of [-1, 1]) kit.add(lathe([[0.0055, 0], [0.0055, 0.004], [0.0035, 0.0052], [0, 0.0052]], 12), { ...phones, m: M(s * 0.1075, 0.7, 0.008 + z * 0.0475, 0, 0, -s * PI / 2), tone: 0.6 })
+    kit.add(box(0.007, 0.034, 0.017, 0.003), { ...phones, m: M(s * 0.1115, 0.764, 0.006), tone: 0.46 }); for (const y of [0.756, 0.763, 0.77]) kit.add(box(0.002, 0.0016, 0.01, 0.0006), { ...phones, m: M(s * 0.1152, y, 0.006), tone: 0.1 })
     // glasses: the rims are what catches the light
     const rim = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * TAU, c = cos(a), q = sin(a), x = s * 0.0345 + sign(c) * abs(c) ** 0.72 * 0.028; rim.push([x, 0.714 + sign(q) * abs(q) ** 0.72 * 0.0225, -0.107 + abs(x) * 0.16]) }
-    const wire = { ...phones, tone: 1.7 }, thin = (r) => (u, a) => [cos(a) * r, sin(a) * r]; kit.add(sweep(rim, 40, 6, (p) => V(p.x - s * 0.0345, p.y - 0.714, 0).normalize(), thin(0.0026)), wire)
-    kit.add(sweep([[s * 0.0625, 0.721, -0.097], [s * 0.076, 0.722, -0.07], [s * 0.083, 0.718, -0.02]], 10, 6, () => V(0, 1, 0), thin(0.0024)), wire); if (s > 0) kit.add(sweep([[-0.008, 0.718, -0.106], [0, 0.722, -0.109], [0.008, 0.718, -0.106]], 6, 6, () => V(0, 1, 0), thin(0.0024)), wire)
-    kit.add(sweep([[s * 0.036, 0.52, -0.12], [s * 0.043, 0.45, -0.137], [s * 0.045, 0.38, -0.147], [s * 0.043, 0.31, -0.157]], 20, 6, () => V(0, 0, -1), (u, a) => { const r = u > 0.9 ? 0.005 : 0.0032; return [cos(a) * r, sin(a) * r] }), { bone: 'chest', tone: 1, core }) // drawstrings
-    // sleeves: wide, bunched at the elbow and over the cuff, with the shoulder seam dropped
-    const x = 0.187 * s, R = curve([0, 0.084], [0.1, 0.081], [0.2, 0.078], [0.28, 0.081], [0.37, 0.079], [0.44, 0.074], [0.48, 0.063], [0.5, 0.05], [0.515, 0.036])
-    kit.add(limb({ x, y: 0.415, R, top: 0.66, slope: 0.62, len: 0.515, nu: 92, na: 44, ring: 0.062, fold: folds({ len: 0.042, warp: 2.6, seed: 31 + s, gate: 0.2, tilt: 14, k: 12 }), amp: (m) => 0.0135 * (0.45 + 1.0 * exp(-(((m - 0.28) / 0.08) ** 2)) + 0.9 * ss(0.36, 0.46, m)) }), { bone: armBone(S), tone: CLOTH, core: (a, b, c) => [x + (a - x) * 0.6, b, c * 0.6] })
-    kit.add(grid(6, 44, (u, a) => { const r = (0.042 + 0.0016 * abs(sin(a * 11))) * (u === 0 || u === 1 ? 0.8 : 1); return [0.2 * s + cos(a) * r, lerp(-0.055, -0.112, u), sin(a) * r, cos(a * 22), 0.5] }), { bone: 'fore' + S, tone: CLOTH * 0.82, core: (a, b, c) => [0.2 * s + (a - 0.2 * s) * 0.6, b, c * 0.6] })
-    hand(kit, S, s, { r: 0.0088, pw: 0.03, ph: 0.102, pd: 0.082, tone: 0.74, wait: 0 })
+    const wire = { ...phones, tone: 1.7 }, thin = (r, w = r) => (u, a) => { const c = cos(a), q = sin(a); return [sign(c) * abs(c) ** 0.6 * r, sign(q) * abs(q) ** 0.6 * w] }; kit.add(sweep(rim, 52, 8, (p) => V(p.x - s * 0.0345, p.y - 0.714, 0).normalize(), thin(0.0019, 0.0033)), wire)
+    kit.add(sweep([[s * 0.064, 0.722, -0.0975], [s * 0.077, 0.7225, -0.07], [s * 0.083, 0.719, -0.02], [s * 0.082, 0.704, 0.004]], 18, 8, () => V(1, 0, 0), (u, a) => thin(0.0014, lerp(0.0036, 0.0022, ss(0, 0.5, u)))(u, a)), wire); kit.add(box(0.005, 0.0085, 0.0075, 0.0015), { ...wire, m: M(s * 0.0635, 0.722, -0.0975, 0, -s * 0.5, 0) }) // temples, wide at the hinge
+    kit.add(sweep([[s * 0.0085, 0.713, -0.105], [s * 0.0105, 0.709, -0.1], [s * 0.0095, 0.704, -0.098]], 6, 6, () => V(1, 0, 0), thin(0.0009)), { ...wire, tone: 1 }); if (s > 0) kit.add(sweep([[-0.0085, 0.7185, -0.1065], [-0.004, 0.7225, -0.1085], [0.004, 0.7225, -0.1085], [0.0085, 0.7185, -0.1065]], 10, 8, () => V(0, 1, 0), thin(0.0017, 0.0022)), wire)
+    bareHand(kit, S, s, 0.74)
     // trousers and socks
     const lx = 0.1 * s, PR = curve([0, 0.096], [0.1, 0.093], [0.25, 0.083], [0.43, 0.071], [0.55, 0.069], [0.7, 0.064], [0.79, 0.063], [0.825, 0.06], [0.835, 0.03])
     kit.add(limb({ x: lx, y: -0.03, R: PR, len: 0.835, nu: 108, na: 36, fold: folds({ len: 0.036, warp: 3, seed: 50 + s, gate: 0.36, tilt: 13 }), amp: (m) => 0.011 * (0.35 + 0.8 * exp(-(((m - 0.43) / 0.07) ** 2)) + 0.7 * exp(-(((m - 0.05) / 0.07) ** 2)) + 1.1 * ss(0.7, 0.8, m)), seam: 0.9 }), { bone: legBone(S), tone: JEAN, core: (a, b, c) => [lx + (a - lx) * 0.7, b, c * 0.7] })
@@ -320,9 +491,9 @@ const makePack = (kit, { WHITE, HARD, METAL, DARK }) => {
 
 /* ------------------------------------------------------------------ materials */
 
-const VERT_HEAD = /* glsl */ `attribute vec4 aA, aF; attribute vec3 aD, aC; uniform float uGrow, uWorn; varying vec4 vF; varying vec3 vD; varying float vTone, vHard, vMark, vLid;`
+const VERT_HEAD = /* glsl */ `attribute vec4 aA, aF; attribute vec3 aD, aC; uniform float uGrow, uWorn; uniform vec2 uLift; varying vec4 vF; varying vec3 vD; varying float vTone, vHard, vMark, vLid;`
 // The suit swells out of its core, a little past its size and back; the clothes shrink under it; the helmet closes upwards from the neck ring, round the hair.
-const VERT_BODY = /* glsl */ `vLid = 0.; { float s = smoothstep(aA.y, aA.y + .42, uGrow), g = uWorn > .5 ? 1. - smoothstep(aA.y + .3, aA.y + .6, uGrow) : s + s * (1. - s) * s * .9; transformed = mix(aC, position, g);
+const VERT_BODY = /* glsl */ `vLid = 0.; { float s = smoothstep(aA.y, aA.y + .42, uGrow), g = uWorn > .5 ? 1. - smoothstep(aA.y + .3, aA.y + .6, uGrow) : s + s * (1. - s) * s * .9; transformed = mix(aC, position, g); if (uWorn > .5) transformed += normal * .007 * (min(aF.y, 0.) * exp(-aF.x * aF.x) + min(aF.w, 0.) * exp(-aF.z * aF.z)) * (position.x > 0. ? uLift.x : uLift.y) * g;
 if (uWorn < .5 && aA.w > .5) { vec3 c = vec3(0., .705, -.002), d = position - c; float y = mix(-.149, .23, smoothstep(.34, .8, uGrow)); if (d.y > y) { float R = max(length(d), .195); d.xz = normalize(d.xz + 1e-5) * sqrt(max(0., R * R - y * y)); d.y = y; vLid = 1.; } transformed = mix(vec3(0., .5, 0.), c + d, smoothstep(.2, .38, uGrow)); } }`
 const FRAG_HEAD = /* glsl */ `varying vec4 vF; varying vec3 vD; varying float vTone, vHard, vMark, vLid;
 // Metal and plastic: flat tones, then ruled straight lines only where it turns from the light.
@@ -336,18 +507,18 @@ vec3 hardTone(float l, vec3 p, vec3 n){
   float fill = l > .62 ? .86 : l > .4 ? .64 : l > .22 ? .42 : .24, D = 1. - l;
   return vec3(pow(fill * (1. - .94 * ruled(p, d, smoothstep(.52, .95, D) * .55)), 2.2));
 }
-// Hair: flat greys, no hatching; the strands are drawn by the creases.
-vec3 hairTone(float l){ return vec3(pow(l > .5 ? .55 : l > .26 ? .4 : l > .12 ? .29 : l > .045 ? .185 : .03, 2.2)); }
+${HAIR_GLSL}
 float crease(float c, float g, float px){ float w = fwidth(c) + 1e-5, k = px * g; return (1. - smoothstep(w * (k - .45), w * (k + .45), abs(c))) * step(.12, g) * (1. - smoothstep(.45, 1.1, w)); }
 vec3 figTone(float L, vec3 p, vec3 n, vec3 dir, float tone){
   if (vLid > .999) discard; // the part of the helmet that is not there yet
-    float t = tone * vTone, px = uSpacing / 5.2 * (.55 + .8 * n3(p * 23. + uBoil * .17)), ln = max(crease(vF.x, vF.y, px), crease(vF.z, vF.w, px)); L *= mix(1.12, 1., min(vHard, 1.)); vec3 c = vHard > 1.5 ? hairTone(L * t) : vHard > .5 ? hardTone(L * t, p, n) : inkTone(L, p, n, vD, t);
+  if (vHard > 1.5) return hairInk(L * 1.12, vF);
+    float t = tone * vTone, px = uSpacing / 5.2 * (.55 + .8 * n3(p * 23. + uBoil * .17)), ln = max(crease(vF.x, vF.y, px), crease(vF.z, vF.w, px)); L *= mix(1.12, 1., vHard); vec3 c = vHard > .5 ? hardTone(L * t, p, n) : inkTone(L, p, n, vD, t);
   if (vMark > .5 && p.z > .04) { // the print: a dark block, and lines too small to read
     vec2 q = p.xy + (vec2(n3(p * 70.), n3(p * 70. + 9.)) - .5) * .004; float r = (q.y - .052) / .0175, i = floor(r), f = fract(r);
     if (abs(q.x) < .1 && abs(q.y - .262) < .09) { t *= .14; c = inkTone(L, p, n, vec3(.6, .8, 0.), t); ln = 0.; }
     else if (i >= 0. && i < 6. && f > .34 && f < .7 && q.x > -.1 && q.x < -.03 + .06 * h3(vec3(i, 3., 1.)) && n3(vec3(q.x * 150., i * 7., 0.)) > .3) ln = 1.;
   }
-  return L * t > (vHard > 1.5 ? .05 : .13) ? mix(c, vec3(.0008), ln) : max(c, vec3(.05) * ln * uScratch * smoothstep(-.02, .1, L * t + .03));
+  return L * t > .13 ? mix(c, vec3(.0008), ln) : max(c, vec3(.05) * ln * uScratch * smoothstep(-.02, .1, L * t + .03));
 }
 #define inkTone figTone
 `
@@ -357,8 +528,8 @@ void main(){ vec2 p = vUv * 2. - 1.; p += vec2(h(uBoil), h(uBoil + 5.)) * .008; 
   gl_FragColor = vec4(vec3(max(max(main, dash) * .78, low * .22)), 1.); }`
 
 /** One skin on the skeleton. */
-const skin = (geo, skeleton, uGrow, worn) => {
-  const uniforms = { uGrow, uWorn: { value: worn } }, m = new THREE.SkinnedMesh(geo, inkMaterial({ tone: 1, vertexHead: VERT_HEAD, vertexBody: 'vF = aF; vD = aD; vTone = aA.x; vHard = aA.z; vMark = uWorn * aA.w;\n' + VERT_BODY, fragmentHead: FRAG_HEAD, uniforms }))
+const skin = (geo, skeleton, uGrow, worn, uLift) => {
+  const uniforms = { uGrow, uLift, uWorn: { value: worn } }, m = new THREE.SkinnedMesh(geo, inkMaterial({ tone: 1, vertexHead: VERT_HEAD, vertexBody: 'vF = aF; if (aA.z < 1.5) vF.yw = max(vF.yw, -vF.yw * (position.x > 0. ? uLift.x : uLift.y)); vD = aD; vTone = aA.x; vHard = aA.z; vMark = uWorn * aA.w;\n' + VERT_BODY, fragmentHead: FRAG_HEAD, fragmentBody: 'if (vHard > 1.5) diffuseColor.a = hairLine(inkLight, vF);', uniforms }))
   const shadow = (d) => { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY) }; return d }
   m.customDepthMaterial = shadow(new THREE.MeshDepthMaterial()); m.customDistanceMaterial = shadow(new THREE.MeshDistanceMaterial())
   m.bind(skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(), 1.5); return m
@@ -398,11 +569,11 @@ class Pose {
   ground() { let y = 9; for (const [S] of SIDES) { const { p, q } = this.at('foot' + S); for (const z of [0.08, -0.2]) y = min(y, V(0, -0.082, z).applyQuaternion(q).add(p).y) } this.hip.y -= y + STAND; return this }
 }
 
-const BODY = newBody(), FEET = [newFoot(), newFoot()], v6 = V(), v7 = V(), FLOOR = new Set(['stand', 'sit', 'lean', 'sleep', 'kneel', 'stir1', 'stir2', 'listen', 'rap'])
+const YUP = V(0, 1, 0), BODY = newBody(), FEET = [newFoot(), newFoot()], v6 = V(), v7 = V(), FLOOR = new Set(['stand', 'sit', 'lean', 'sleep', 'kneel', 'stir1', 'stir2', 'listen', 'rap'])
 // The end, at his real desk (src/room.js), measured from where he sits. Changes between these poses are planned hand by hand (see `carry`), so nothing goes through the desk.
 // WAKE: seconds each takes to arrive (fig.ease 0.8 is normal speed). GLASS: where his knuckles meet the monitor. RAP: how far they are from it, one number for each drawing after rap(), then resting.
 const DESK = 0.74 - SIT, WAKE = { stir1: 0.3, stir2: 0.95, listen: 0.34, rap: 0.9 }, GLASS = V(0.08, 0.515, -0.989), RAP = [0.055, 0.085, 0, 0.026, 0.034], NEAR = 0.028, RAP_HIT = 2 / 24
-const FIST = [V(-0.42, -0.85, -0.42), V(-0.6, -0.65, 0.35)].map((d, i, a) => { const at = V(...THUMB).normalize(), q = a.map((e) => new THREE.Quaternion().setFromUnitVectors(at, e.clone().normalize())); return i ? q[0].invert().multiply(q[1]) : q[0] }) // the thumb, folded under the fingers
+const FIST = [V(-0.72, -0.66, -0.2), V(-0.34, -0.68, 0.65)].map((d, i, a) => { const at = V(...THUMB).normalize(), q = a.map((e) => new THREE.Quaternion().setFromUnitVectors(at, e.clone().normalize())); return i ? q[0].invert().multiply(q[1]) : q[0] }) // the thumb, folded under the fingers
 
 /** Every pose fills P for the moment t. f: { bulk 0..1, walk phase, walk speed, knock age, knock hold, shift of the typing hands, seconds in this pose, rap age }. */
 const POSES = {
@@ -512,10 +683,10 @@ const carry = (now, from, goal, u, way) => {
 
 /* ------------------------------------------------------------------ the figure */
 
-/** `like`: another figure whose shapes to share, instead of making them all again. */
-export function makeFigure(like) {
-  const root = new THREE.Group(), bones = BONES.map((b, i) => { const o = new THREE.Bone(); o.name = b[0]; o.position.copy(OFF[i]); return o }); bones.forEach((o, i) => (UP[i] < 0 ? root : bones[UP[i]]).add(o)); root.updateMatrixWorld(true)
-  const skeleton = new THREE.Skeleton(bones), uGrow = { value: 0 }, clothes = skin(like ? like.skins[0].geometry : makeClothes(), skeleton, uGrow, 1), suit = skin(like ? like.skins[1].geometry : makeSuit(), skeleton, uGrow, 0)
+/** `like`: another figure whose shapes to share, instead of making them all again. hair: 'a' or 'b', see hair.js. */
+export function makeFigure(like, hair = hairAsked()) {
+  const root = new THREE.Group(), bones = BONES.map((b, i) => { const o = new THREE.Bone(); o.name = b[0]; o.position.copy(OFF[i]); return o }); bones.forEach((o, i) => (UP[i] < 0 ? root : bones[UP[i]]).add(o)); const extra = HELP.map(([n, up, p]) => { const o = new THREE.Bone(); o.name = n; o.position.copy(p).sub(REST[B[up]]); bones[B[up]].add(o); return o }); root.updateMatrixWorld(true)
+  const skeleton = new THREE.Skeleton([...bones, ...extra]), uGrow = { value: 0 }, uLift = { value: new THREE.Vector2() }, clothes = skin(like ? like.skins[0].geometry : makeClothes(hair), skeleton, uGrow, 1, uLift), suit = skin(like ? like.skins[1].geometry : makeSuit(), skeleton, uGrow, 0, uLift)
   const head = new THREE.Object3D(); head.position.copy(HEAD).sub(REST[B.head]); bones[B.head].add(head)
   // visor: part of a ball round `head`, uv 0..1 across the opening as seen from in front (u to his left)
   const VR = 0.186, VA = 0.95, vg = grid(18, 48, (u, a) => { const g = u * VA; return [cos(a) * sin(g) * VR, sin(a) * sin(g) * VR, -cos(g) * VR] }), geo = new THREE.BufferGeometry(), n = vg.p.length / 3, uv = new Float32Array(n * 2), k = 0.5 / (sin(VA) * VR)
@@ -528,6 +699,13 @@ export function makeFigure(like) {
   let name = 'stand', grow = 0, drawn = -1, last = -1e9, clock = 0, since = 9, first = true, force = true, woke = false, knockAt = -9, rapAt = -9, was = 'stand', wantYaw = 0, wantPitch = 0, yaw = 0, pitch = 0
   const dress = () => { if (drawn === grow) return; drawn = uGrow.value = f.bulk = grow; clothes.visible = grow < 0.98; suit.visible = grow > 0.001; visor.visible = grow > 0.76; visor.rotation.x = 1.8 * ss(0.96, 0.76, grow) } // the visor slides down last
   const shrug = (P, S, s, br) => { const up = clamp(v5.set(0, -1, 0).applyQuaternion(P.q[B['arm' + S]]).y + 0.75, 0, 1.6); return v5.set(-s * 0.012 * up, 0.035 * up + br * 0.003, 0) } // shoulders rise with the arms
+  /** The bones between: half the swing of the shoulder and a third of its twist, half the elbow, and fingertips that curl with the joint before them. */
+  const follow = (S, s, i) => {
+    const q = bones[i].quaternion, h = extra[B['sho' + S] - BONES.length], a = 2 * Math.atan2(q.y, q.w), tw = a > PI ? a - TAU : a < -PI ? a + TAU : a, up = clamp(v5.set(0, -1, 0).applyQuaternion(q).y + 0.75, 0, 1.6); q3.setFromAxisAngle(YUP, -tw).premultiply(q); h.quaternion.identity().slerp(q3, 0.5).multiply(q3.setFromAxisAngle(YUP, tw * 0.34)); h.position.copy(OFF[i]).addScaledVector(v5.copy(bones[i].position).sub(OFF[i]), 0.7)
+    extra[B['elb' + S] - BONES.length].quaternion.identity().slerp(bones[B['fore' + S]].quaternion, 0.5); uLift.value.setComponent(s > 0 ? 0 : 1, ss(0.1, 0.95, up))
+    for (let k = 0; k < 4; k++) extra[B[`h${k}${S}`] - BONES.length].quaternion.identity().slerp(bones[B[`g${k}${S}`]].quaternion, 0.6)
+    const fist = grow < 0.5 ? ss(0.95, 1.25, 2 * Math.acos(min(1, abs(bones[B['f0' + S]].quaternion.w)))) : 0; bones[B['f4' + S]].position.copy(OFF[B['f4' + S]]).add(v5.set(-0.0005 * s, -0.014, 0.0105).multiplyScalar(fist)) // the root of the thumb comes across a fist
+  }
   /** One drawing. */
   const draw = (t, dt) => {
     dress(); f.age = t - knockAt; f.hold = ss(0.75, 0.4, f.age); since += dt; f.since = since; f.rap = t - rapAt; POSES[name](goal.clear(), t, f)
@@ -539,7 +717,7 @@ export function makeFigure(like) {
       const h = held.at['arm' + S]; for (let n = 0; n < 5; n++) { v6.copy(shrug(show, S, s, 0)).applyQuaternion(show.at('chest').q); if (!n) { v8.copy(show.at('hand' + S).p).add(v6).lerp(h.end, plant); v9.copy(h.mid) } q3.copy(h.q); put(show, 'arm', S, v7.copy(v8).sub(v6), v9, q3) }
     }
     bones.forEach((o, i) => o.quaternion.copy(show.q[i])); bones[0].position.copy(show.hip)
-    for (const [S, s] of SIDES) { const i = B['arm' + S]; bones[i].position.copy(OFF[i]).add(shrug(show, S, s, br)) }
+    for (const [S, s] of SIDES) { const i = B['arm' + S]; bones[i].position.copy(OFF[i]).add(shrug(show, S, s, br)); follow(S, s, i) }
   }
   const soles = [{ p: V(), down: true }, { p: V(), down: true }], api = {
     root, head, visor, skeleton, skins: [clothes, suit],
@@ -592,7 +770,7 @@ export function makeFigure(like) {
 /* ------------------------------------------------------------------ try it: --set=pose=float,suit=1,view=ref */
 
 export function demo({ scene, camera, params }) {
-  const pose = params.pose || 'float', s = params.suit ?? '1', view = params.view || { float: 'ref', fly: 'chase', sit: 'desk', lean: 'desk', sleep: 'desk', stir1: 'desk', stir2: 'desk', listen: 'desk', rap: 'desk' }[pose] || 'back', fig = makeFigure(), { root } = fig; scene.add(starPoints(1500, 900))
+  const pose = params.pose || 'float', s = params.suit ?? '1', view = params.view || { float: 'ref', fly: 'chase', sit: 'desk', lean: 'desk', sleep: 'desk', stir1: 'desk', stir2: 'desk', listen: 'desk', rap: 'desk' }[pose] || 'back', fig = makeFigure(null, params.hair), { root } = fig; scene.add(starPoints(1500, 900))
   fig.suit = s === 'grow' ? 0 : +s; fig.pose(pose); if (params.shadow) fig.setShadow(true); if (params.laptop) fig.hands.set(0.1, 0.022, -0.1); if (params.yaw || params.pitch) fig.look(+(params.yaw || 0), +(params.pitch || 0)); scene.add(root)
   const key = new THREE.DirectionalLight(0xffffff, 2.7), amb = new THREE.AmbientLight(0xffffff, 0.22); scene.add(key, amb); let at = V(0, -0.02, 0), eye = { front: [0.5, 0.1, -3], back: [0.6, 0.35, 3], side: [3, 0.15, 0.2], close: [-0.75, 0.75, 1.25], far: [1.2, 4.2, 7.5], ref: [0.25, -0.95, -2.95], chase: [0.5, 1.5, 3.4], desk: [0.45, 0.62, 1.45], hand: [0.7, 0.5, -0.9], face: [0.25, 0.65, -1.2] }[view]
   if (pose === 'fly' && !params.upright) { root.rotation.x = -PI / 2; if (view === 'back') eye = [0.4, 0.5, 3.2] }

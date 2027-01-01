@@ -145,11 +145,11 @@ void main(){
     u.uPart.value.set(t.width / this.w, t.height / this.h); u.uStep.value.set(1 / t.width, 1 / t.height); u.uMore.value = Math.max(0, t.width / this.pen - 1); this.tell()
   }
   tell() { if (!this.main) return; const k = this.rt.width / this.pen; pixU.uPix.value = k; pixU.uDpr.value = this.rt.width / this.page; inkU.uSpacing.value = 5.2 * Math.max(1, this.pen / this.page) * k }
-  /** `before(renderer)` (and, if it has one, `before.first(renderer)` ahead of everything, for work that needs other targets) may draw a background into the cleared target first. `target`: draw into a texture instead of the screen; `raw` then leaves out vignette, grain and screen encoding. */
+  /** `before(renderer)` (and, if it has one, `before.first(renderer)` ahead of everything, for work that needs other targets) may draw a background into the cleared target first, and `before.last(renderer)` something in front of everything. `target`: draw into a texture instead of the screen; `raw` then leaves out vignette, grain and screen encoding. */
   render(scene, camera, before, { target = null, raw = false } = {}) {
     this.u.uRaw.value = raw ? 1 : 0
     const r = this.renderer; this.u.uNF.value.set(camera.near, camera.far); this.u.uAng.value = 2 * Math.tan((camera.fov * Math.PI) / 360) * this.u.uStep.value.y / camera.zoom
-    before?.first?.(r); r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); before?.(r); r.render(scene, camera)
+    before?.first?.(r); r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); before?.(r); r.render(scene, camera); before?.last?.(r)
     r.setRenderTarget(target); r.render(this.quad, this.flat); if (target) r.setRenderTarget(null)
   }
 }
