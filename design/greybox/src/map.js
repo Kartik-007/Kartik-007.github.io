@@ -7,11 +7,11 @@ import { clamp, lerp, rnd, TAU } from './util.js'
 const WARM = '#ffb066', CHALK = '#ecebe8', INK = '#050506', GREY = '#8f8e8b', calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 // Space is where the way forks: it is the view above Earth, and the three places in it can be visited in any order. light: where in its picture the visitor's light is. brief: the kind, on a phone.
 const PLACES = [
-  { id: 'room', name: 'His room', kind: 'Where it starts', light: [0.78, 0.5] },
+  { id: 'room', name: 'My room', kind: 'Where it starts', light: [0.78, 0.5] },
   { id: 'city', name: 'New York', kind: 'Home', light: [0.5, 0.52] },
   { id: 'space', name: 'Space', kind: 'Earth, the ship, the years and the black hole', brief: 'The view above Earth', light: [0.5, 0.12] },
-  { id: 'ship', name: 'The ship', kind: 'Everything he built', light: [0.5, 0.525] },
-  { id: 'water', name: 'The years', kind: 'His career', light: [0.5, 0.42] },
+  { id: 'ship', name: 'The ship', kind: 'Everything I built', light: [0.5, 0.525] },
+  { id: 'water', name: 'The years', kind: 'My career', light: [0.5, 0.42] },
   { id: 'canyon', name: 'The black hole', kind: 'The ending starts here', light: [0.52, 0.42] },
   { id: 'home', name: 'The knock', kind: 'How it ends', light: [0.72, 0.6] },
 ]
@@ -35,6 +35,7 @@ const CSS = `
 #map .m-ship { position: absolute; left: 0; top: 0; transform-origin: 0 0; mix-blend-mode: lighten; pointer-events: none; transition: transform .3s cubic-bezier(.3, .1, .2, 1), opacity .2s } #map .m-ship.gone { opacity: 0 } #map .m-ship.set { transition: none }
 #map .m-name { position: absolute; width: max-content; white-space: nowrap; text-shadow: 0 0 9px #000, 0 0 3px #000, 0 0 2px #000 } #map b { display: block; font-size: calc(var(--n) * 1px); font-weight: 800; font-stretch: 118%; line-height: 1.08; text-transform: uppercase; transition: color .12s } #map small { display: block; margin-top: .22em; font-size: max(13px, calc(var(--n) * .62px)); font-weight: 500; line-height: 1.25; color: #d2d1ce } #map .far small { color: #b4b3b0 } #map .far b { color: #c4c3c0 } #map .m-name i { display: block; margin-top: .25em; font-style: normal; font-size: max(14px, calc(var(--n) * .72px)); font-weight: 750; font-stretch: 112%; color: var(--you) }
 #map button:is(:hover, :focus-visible) b, #map nav button:hover, #map .twin b { color: var(--you) } #map .m-door.been b, #map .m-crate.been b { color: var(--you) } #map .m-go:hover { color: var(--chalk) } #map b svg { display: inline-block; width: .8em; margin-left: .35em; vertical-align: -.02em }
+#map .m-credit { position: absolute; z-index: 2; margin: 0; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: #8f8e8b; pointer-events: auto }
 #map button:focus-visible { outline: 0 } #map nav button:focus-visible, #map .m-go:focus-visible { outline: 2px solid var(--you); outline-offset: 2px } #map .m-name u { position: absolute; left: -2%; width: 104%; top: 100%; height: .5em; clip-path: inset(-50% 100% -50% 0); transition: clip-path .18s } #map button:is(:hover, :focus-visible, .twin) .m-name u { clip-path: inset(-50% 0) } #map .m-name u svg { width: 100%; height: 100% }
 #map .m-hit { border-radius: 50% } #map .m-door::after { content: ''; position: absolute; inset: -6px -8px } #map .m-door, #map .m-crate, #map .m-pic { animation: m-in .2s .1s both } #map .m-door .m-name { position: relative } #map .m-pic { position: absolute; mix-blend-mode: lighten; pointer-events: none }
 #map .m-crate { z-index: 1; display: flex; align-items: center; gap: calc(var(--n) * .7px); text-align: left } #map .m-crate > svg { flex: none } #map .m-crate .m-name { position: relative; width: auto; min-width: 0; white-space: normal } #map .m-crate b { text-wrap: balance }
@@ -60,7 +61,7 @@ export function makeMap({ root, onPick, onClose }) {
   const M = window.MAP || { pics: {} }, pic = (id) => M.pics[id] || { w: 16, h: 9 }, tallness = (id) => pic(id).h / pic(id).w, doors = M.pics.ship?.doors || [], small = Object.keys(PROJECTS).filter((id) => PROJECTS[id].hold)
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }))
   const box = el('section'); box.id = 'map'; box.hidden = true; box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'm-title')
-  const top = el('div', 'm-top'), title = el('h2'), nav = el('nav'), back = el('button', '', `${ARROW}<span></span>`), shut = el('button', '', 'Close'), stage = el('div'), over = el('div'), ship = el('img', 'm-ship set'), ink = el('div'), go = el('button', 'm-go'); title.id = 'm-title'; nav.setAttribute('aria-label', 'Map'); nav.append(back, shut); top.append(title, nav); ship.alt = ''; ship.draggable = false; stage.append(over, ship, ink); box.append(top, stage, go); root.append(box)
+  const top = el('div', 'm-top'), title = el('h2'), nav = el('nav'), back = el('button', '', `${ARROW}<span></span>`), shut = el('button', '', 'Close'), stage = el('div'), over = el('div'), ship = el('img', 'm-ship set'), ink = el('div'), go = el('button', 'm-go'); title.id = 'm-title'; nav.setAttribute('aria-label', 'Map'); nav.append(back, shut); top.append(title, nav); ship.alt = ''; ship.draggable = false; stage.append(over, ship, ink); box.append(top, stage, go, el('p', 'm-credit', 'City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a> by Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, edited')); root.append(box)
   let isOpen = false, view = 'all', now = {}, opener = null, asleep = [], timer, W = 0, H = 0, m = 1, tall = false
   const known = (s) => (s instanceof Set ? s : new Set(s || [])), image = (id) => (pic(id).src ? `<img src="${pic(id).src}" alt="" draggable="false">` : '')
   const px = (e, x, y, w, h) => { e.style.left = x + 'px'; e.style.top = y + 'px'; if (w) e.style.width = w + 'px'; if (h) e.style.height = h + 'px' }

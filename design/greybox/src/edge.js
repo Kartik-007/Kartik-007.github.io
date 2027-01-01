@@ -5,11 +5,12 @@ import { inkMaterial, LAMP } from './ink.js'
 const PARTS = [['fall', 0, 6.5, 5, 3], ['visor', 6.5, 13.5, 5.5, 3.5], ['strain', 13.5, 20, 4.8, 3.8], ['open', 20, 22.4, 2.4, 2.4], ['thrown', 22.4, 24.8, 1.7, 1.7], ['watch', 24.8, 29.4, 3.6, 2.2], ['gone', 29.4, 34.6, 3.8, 2.4], ['dive', 34.6, 43, 6.5, 4]]
 const EASY = 0.6 // how firmly the light lies in his hand when nobody is holding the button
 const FAR = 13.7, LET = 17.5, SLIP = 14 // when each line comes on that clock, and how many seconds he waits to be let go of before the light slips off by itself
+const HELD = 2.6, CLOSED = 42.2 // when the music of the letting go may come in, and when the circle has closed
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** film: everything the scenes share, handed over by main.js. Things that change identity are read through it every time: film.ch (this scene's own state, new on every go()), film.T, film.city, film.rec. */
 export function makeEdge(film) {
-  const { THREE, B, fig, hole, canyon, ship, yearsWorld, earth, dust, score, camera, cam, eye, I, P, V, UP, E, Q, tmp, tmp2, youB, rooms, GATE, R0, TAU, LINES, coach, $, go, say, shoot, depth, stageB, steer, sizeHole, shipYou, slim, lens, clamp, lerp, ss, damp } = film
+  const { THREE, B, fig, hole, canyon, ship, yearsWorld, earth, dust, score, camera, cam, eye, I, P, V, UP, E, Q, tmp, tmp2, youB, rooms, GATE, R0, TAU, LINES, teller, coach, $, go, say, shoot, depth, stageB, steer, sizeHole, shipYou, slim, lens, clamp, lerp, ss, damp } = film
   const S = 60, O = hole.centre, END = O.z + S * 13.5, u = hole.u, lamp = hole.visorMaterial.uniforms.uLamp.value // S: metres to one hole radius. END: where the canyon hands over
   const WARM = new THREE.Color(LAMP), RED = new THREE.Color(0xff3a12), seed = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v) }
 
@@ -86,8 +87,6 @@ export function makeEdge(film) {
   const shine = (size, power, dim = 0, k = 1) => { flare.visible = size > 0; flare.position.copy(light); flare.scale.setScalar(Math.max(1e-3, size * 2.3)); flare.material.color.setRGB(1, 1, 1).lerp(RED, Math.min(1, dim * 1.5)).multiplyScalar(k * (1 - ss(0.45, 1, dim))); youB.position.copy(light); youB.light.intensity = power * (1 - dim); u.uYou.value.copy(light) }
 
   // ---- a soft shadow under the words, because the disc behind them is as white as they are
-  const under = document.createElement('div'); under.style.cssText = 'position:absolute;inset:62% 0 0;z-index:-1;opacity:0;transition:opacity .5s;background:linear-gradient(#0000,#000c)'; $('hud').append(under); const words = (on) => { if (words.on !== on) { words.on = on; under.style.opacity = on ? 1 : 0 } }
-
   // ---- camera
   const shaken = V(), shake = (t, k) => (calm ? shaken.set(0, 0, 0) : shaken.set(Math.sin(t * 41) + Math.sin(t * 67) * 0.6, Math.sin(t * 47 + 1) + Math.sin(t * 59) * 0.6, 0).multiplyScalar(k))
   const rightC = V(), upC = V(), shot = (dt, fov, roll = 0) => { cam.up.set(Math.sin(roll), Math.cos(roll), 0); cam.fov = fov; cam.p.add(shaken); shoot(dt, Infinity); shaken.set(0, 0, 0); rightC.setFromMatrixColumn(camera.matrixWorld, 0); upC.setFromMatrixColumn(camera.matrixWorld, 1) }
@@ -100,11 +99,11 @@ export function makeEdge(film) {
 
   const canyonScene = {
     enter({ carry }) {
-      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('hole', 0.35); score.energy = 0; score.clock = false; Object.assign(film.ch, { stage: 'drift', z: GATE - 30, x: 0, y: 0, tilt: 0, life: 0, speed: carry ? clamp(carry, 40, 330) : 40, q0: null }); say(LINES.canyon, 8); if (!carry) this.update(1e-4, true)
+      stageB('space'); depth(0.1, 9000); fig.suit = 1; fig.look(0.2, 0.1); score.mix('pull', 1.5); score.energy = 0; score.clock = false; Object.assign(film.ch, { stage: 'drift', z: GATE - 30, x: 0, y: 0, tilt: 0, life: 0, speed: carry ? clamp(carry, 40, 330) : 40, q0: null }); if (!carry) this.update(1e-4, true)
       if (carry) { film.ch.z = film.ch.pz = P.z; film.ch.x = P.x; film.ch.y = P.y - R0; film.ch.q0 = fig.root.quaternion.clone() } // carries on from exactly where he is
     },
     update(dt, snap) {
-      const s = film.ch, left = s.z - END, near = ss(300, 0, left); ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = s.t < 1.6 && !snap // all behind him; only a glimpse while the view is still turning
+      const s = film.ch, left = s.z - END, near = ss(300, 0, left); score.build(1 - left / (s.far ??= Math.max(left, 1))); ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = s.t < 1.6 && !snap // all behind him; only a glimpse while the view is still turning
       // Always on his way; holding is more than twice as fast. He brakes into the first shot of what follows.
       s.speed = Math.min(damp(s.speed, lerp(92, 236, I.push), 2.4, dt), 10 + left * 1.55); s.z = Math.max(END, s.z - s.speed * dt); const x0 = s.x, y0 = s.y, most = Math.max(45, s.speed * 0.6) * dt, ease = (v, to) => v + clamp(damp(v, to, lerp(0.8, 5, near), dt) - v, -most, most); s.x = ease(s.x, steer(I.x) * 9 * (1 - near)); s.y = ease(s.y, steer(I.y) * 6 * (1 - near)); P.set(s.x, R0 + s.y, s.z)
       s.tilt = damp(s.tilt, 1 - near, 1.2, dt); const w = s.tilt; fig.root.scale.setScalar(1); fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(-0.35 * w + Math.sin(film.T * 0.23) * 0.12 * w, (Math.PI * 0.86 + Math.sin(film.T * 0.17) * 0.25) * w, (0.95 + Math.sin(film.T * 0.19) * 0.1) * w)); if (s.q0 && s.t < 2) fig.root.quaternion.slerp(s.q0, 1 - ss(0, 2, s.t))
@@ -123,28 +122,29 @@ export function makeEdge(film) {
   }
   /** Puts back everything these two scenes borrowed. */
   const tidy = () => {
-    lens(); words(false); score.hush(false); score.riseRate = 0.09; flare.visible = wisps.visible = bits.visible = false; fig.root.visible = true; fig.ease = 0.8; fig.look(0, 0); suns.forEach((l, i) => { l.position.copy(was[i].p); l.intensity = was[i].i }); soft.intensity = soft0; dust.points.visible = ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = true
+    lens(); flare.visible = wisps.visible = bits.visible = false; fig.root.visible = true; fig.ease = 0.8; fig.look(0, 0); suns.forEach((l, i) => { l.position.copy(was[i].p); l.intensity = was[i].i }); soft.intensity = soft0; dust.points.visible = ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = true
     youB.glow.visible = true; youB.glow.scale.setScalar(2.4); youB.light.position.set(0, 0, 0); youB.light.intensity = 30; u.uRotate.value.x = 0.15; u.uYouA.value = 1; u.uYou.value.set(0, 0, 0); lamp.copy(WARM); canyon.group.visible = canyon.lights.visible = false
   }
 
   const SOUND = { // what is heard as each part begins
-    fall: () => { score.mix('fall', 0.5); score.riseRate = -0.35 }, visor: () => { score.mix('hole', 0.5); score.riseRate = 0.05 }, strain: () => { score.mix('strain', 0.5); score.riseRate = 0.3 },
-    open: () => { score.mix('silence', 0.06); score.hush(true) }, thrown: () => { score.hush(false); score.whoosh(0.9); score.knock('soft', 1) }, watch: () => { score.mix('hole', 0.5); score.riseRate = 0 }, gone: () => score.mix('silence', 0.5), dive: () => { score.mix('fall', 0.5); score.riseRate = -0.5; score.whoosh(0.7) },
+    fall: () => score.mix('pull', 0.5), open: () => score.open(), // in between and after it is the music's own piece: score.hold and score.land, in update
   }
   const letgo = {
     enter({ life = 0 }) {
       const s = film.ch; stageB('space'); ship.group.visible = yearsWorld.mesh.visible = earth.mesh.visible = false; youB.glow.visible = false; depth(0.1, 9000); fig.suit = 1; fig.look(0, 0); fig.root.visible = true; score.energy = 0; score.clock = false; say('')
-      Object.assign(s, { c: 0, part: -1, stage: '', q: 0, wait: 0, slip: 0, grip: I.hold ? 1 : EASY, burst: 0, told: false, press: false, held: false, life, way: 0, dull: 0, idle: 0 }); if (fig.poseName !== 'act') cutTo('act'); this.update(1e-4)
+      Object.assign(s, { c: 0, part: -1, stage: '', q: 0, wait: 0, slip: 0, grip: I.hold ? 1 : EASY, burst: 0, told: false, asked: false, press: false, held: false, life, way: 0, dull: 0, idle: 0 }); if (fig.poseName !== 'act') cutTo('act'); this.update(1e-4)
     },
+    /** Seconds until the circle closes, if the visitor goes on as now. */
+    left: (s) => PARTS.reduce((sum, [, a, b, free, fast]) => sum + Math.max(0, (Math.min(b, CLOSED) - Math.max(a, s.c)) / (b - a)) * lerp(free, fast, I.push), 0),
     /** The light leaves his hand. */
-    release() { const s = film.ch; s.c = PARTS[3][1]; say(''); words(false) },
+    release() { const s = film.ch; s.c = PARTS[3][1]; say('', true) },
     tap() { if (film.ch.told) film.ch.press = true },
     clock(s, dt) { // moves the story on. By itself, faster when held, except where it waits for the visitor
       const [name, a, b, free, fast] = PARTS[Math.max(0, s.part)]; let c = Math.min(b, s.c + dt * (b - a) * lerp(1 / free, 1 / fast, I.push))
       if (name === 'strain') {
-        if (s.c < FAR && c >= FAR) { say(LINES.far, 0); words(true) }
+        if (s.c < FAR && c >= FAR) say(LINES.far)
         if (!s.told) {
-          c = Math.min(c, LET); if (c >= LET) { s.told = true; say(LINES.let, 0) }
+          c = Math.min(c, LET); if (c >= LET) { if (!s.asked) { s.asked = true; say(LINES.let) } if (teller.up(LINES.let) > 2.2) s.told = true } // letting go counts once they have read what it is
         } else { // one thing to do, whichever way they came: whoever is holding takes the finger off, anyone else clicks. Nobody is asked to hold on first
           if (I.hold) s.press = true; else if (s.press || (s.slip += dt) > SLIP) return this.release(); coach.ask(I.hold ? 'let' : 'loose')
         }
@@ -155,9 +155,9 @@ export function makeEdge(film) {
     update(dt) {
       const s = film.ch; if (s.part >= 0) this.clock(s, dt); if (s.c >= 43 - 1e-6) { go('home', { fell: true }); return }
       let n = 0; while (n < PARTS.length - 1 && s.c >= PARTS[n + 1][1]) n++; const [name, from, to] = PARTS[n], t = s.c - from, k = t / (to - from), T = slim(), fresh = n !== s.part, h = tmp2
-      if (fresh) { s.part = n; s.way = 0; SOUND[name](); this.cut(name) } s.stage = name === 'strain' && s.told ? 'let' : name
+      if (fresh) { s.part = n; s.way = 0; SOUND[name]?.(); this.cut(name) } s.stage = name === 'strain' && s.told ? 'let' : name
       if (I.hold && !s.held && s.grip < 0.8) s.burst = 1; s.held = I.hold; s.grip = damp(s.grip, I.hold ? 1 : EASY, I.hold ? 9 : 2.2, dt); s.burst *= Math.exp(-dt * 3); if (n < 3) s.grip0 = s.grip
-      const speed = dt * (to - from) / lerp(PARTS[n][3], PARTS[n][4], I.push); s.life += name === 'open' ? dt * 0.08 : dt; const L = s.life; pose.t = L; wisps.visible = false; youB.light.position.set(0, 0, 0); u.uYouA.value = 1; lamp.copy(WARM)
+      if (n < 3) s.c < HELD ? score.build(1) : score.hold(2 * n); else if (!s.still) score.land(this.left(s)); const speed = dt * (to - from) / lerp(PARTS[n][3], PARTS[n][4], I.push); s.life += name === 'open' ? dt * 0.08 : dt; const L = s.life; pose.t = L; wisps.visible = false; youB.light.position.set(0, 0, 0); u.uYouA.value = 1; lamp.copy(WARM)
 
       if (name === 'fall') { // from behind: falling towards it, reaching for the light
         P.set(0, O.y, O.z + S * lerp(13.5, 8.6, (s.c / 20) ** 1.25)); pose.stretch = 0; pose.grip = 0.12 + 0.05 * Math.sin(L * 2.3); pose.kick = 1; pose.x = I.sx * 0.12; pose.y = I.sy * 0.1; stand(-1.32 + Math.sin(L * 0.6) * 0.08, 0, Math.sin(L * 0.42) * 0.42, dt); const roll = behind(k); shake(film.T, 0.006 * ss(0, 0.15, k)); shot(dt, cam.fov, roll)
@@ -174,7 +174,6 @@ export function makeEdge(film) {
         if (open) { light.lerp(O, (2.6 * ss(0.35, 2.4, t) ** 1.7) / tmp.copy(light).sub(O).length()); light.x += 0.05 * ss(0.3, 1.6, t); light.y += 0.3 * ss(0.3, 1.9, t) }
         suns1(-3, 3, 2, 2, 1.6); s.way += Math.max(speed, open ? 0 : dt * 0.8) * (open ? 3.7 : 46); debris(P, s.way, 12); wind(L, open ? clamp(t / 1.7) : 0, open ? s.grip0 : s.grip, s.burst)
         const warmth = open ? 1 - ss(0.1, 1.5, t) : 1, beat = open ? 0 : Math.sin(L * 9) * 0.04 * more; shine(lerp(0.34, 0.3, pose.stretch) * (1 + beat + s.burst * 0.35) * lerp(0.8, 1, open ? 1 : s.grip), 0); youB.light.position.copy(camera.position).sub(light).setLength(0.16 * warmth); youB.light.position.y += 0.07 * warmth; youB.light.position.z += 0.06 * warmth; youB.light.intensity = lerp(0.02, (0.045 + 0.006 * Math.sin(L * 6)) * lerp(0.6, 1, s.grip0) + 0.03 * s.burst, warmth)
-        if (!open) score.press(Math.min(1, 0.45 * w + 0.55 * more)) // the sound tightens with it
       } else if (name === 'thrown') { // the light's own eyes, looking back at him
         const d = 1.75 + 700 * ss(0.14, 1.45, k) ** 3.4, x = I.sx * 0.05, y = I.sy * 0.04; u.uRotate.value.x = 0.15; light.set(0, O.y, O.z + S * 5.6); P.set(light.x + 0.1 + d * 0.04, light.y - 0.75 + d * 0.06, light.z + d); pose.stretch = 1; pose.grip = 0; pose.kick = 1; pose.x = pose.y = 0; stand(-0.95 + k * 1.3, 0, 0.1 + k * 1.5, dt); light.set(0, O.y, O.z + S * 5.6); suns1(2.5, 3, -4, 2, 1.6)
         cam.p.copy(light); cam.l.set(light.x + 0.05 - x * d ** 0.1, light.y + 0.03 + y * d ** 0.1 - (T ? 0.12 * (1 - ss(0, 0.4, k)) : 0), light.z + 1); shot(dt, T ? lerp(54, 66, k) : lerp(56, 74, k), k * 0.2); shine(0, 1.2); debris(light, (100 - t * t * 3) * 90, lerp(4, 60, k), k > 0.1 ? 1 : 0)
@@ -187,7 +186,7 @@ export function makeEdge(film) {
       } else { // in, then turning round to see everything there is close to a point
         const r = k < 0.52 ? lerp(8.6, 1.52, (k / 0.52) ** 0.8) : 1 + 0.52 * (1 - ss(0.52, 0.99, k)) ** 2.6 + 0.0004, free = 1 - ss(0.6, 0.8, k), turn = ss(0.34, 0.72, k) * Math.PI - I.sx * 0.13 * free, tip = I.sy * 0.09 * free; P.set(0, O.y + S * r * 0.1, O.z + S * r)
         cam.p.copy(P); shake(film.T, 0.02 * (1 - k)); cam.l.set(P.x + Math.sin(turn), P.y + 0.05 * Math.sin(turn) - 0.1 * Math.cos(turn) + tip, P.z - Math.cos(turn)); cam.l.add(shaken); shot(dt, T ? lerp(48, 66, ss(0, 0.5, k)) : lerp(58, 88, ss(0, 0.5, k)), lerp(0, 0.5, ss(0, 0.8, k)) - I.sx * 0.05 * free); light.set(0, 0, 1e5); shine(0, 0); s.way += speed * 90; debris(P, s.way, 40, k < 0.3 ? 1 : 0)
-        if (k > 0.6) { const c = clamp((k - 0.6) / 0.385), R = Math.hypot(innerWidth, innerHeight) * 0.52 * (1 - ss(0, 1, c ** 0.8)) ** 1.5 + 1.5; lens({ scale: Math.min(1, (R / Math.min(innerWidth, innerHeight)) * 2.04), circle: R }) } if (k > 0.905 && !s.still) { s.still = true; score.mix('silence', 0.06); score.hush(true) }
+        if (k > 0.6) { const c = clamp((k - 0.6) / 0.385), R = Math.hypot(innerWidth, innerHeight) * 0.52 * (1 - ss(0, 1, c ** 0.8)) ** 1.5 + 1.5; lens({ scale: Math.min(1, (R / Math.min(innerWidth, innerHeight)) * 2.04), circle: R }) } if (s.c > CLOSED && !s.still) { s.still = true; score.land(0) }
       }
       sizeHole()
     },

@@ -2,8 +2,7 @@
 const NEARBY = 0.94, WAIT = 6, LONGEST = 1.6, CLOSEST = 0.24 // how much of the approach a knock can already land in; seconds until the knocks come by themselves; the most his answer may take, and the least between two of his knocks
 // After the third knock he does what he did in the opening, on the same clock (`wake` in main.js): bolt upright at once, over his shoulder, back to the glass. Here he looks for longer before he leans in. In seconds.
 const ROUND = [0.7, 1.05], BACK = [2, 2.9], LEAN = 4.4, SHOULDER = -1.15
-// After the black: the words, the knocks once more, and then the card, this long after the last of them.
-const WORDS_AT = 1.2, AGAIN = 4.7, CARD = 0.9
+import { makeEnding } from './ending.js'
 const CODE = ["const night = open('window')", '', 'for await (const sound of night) {', "  if (sound === 'knock') {", '    listen(sound)', '  }', '}'] // what stands on his screen (WORDS in room.js), seen from its back
 
 /** The glass between the visitor and him, drawn over the whole picture: the monitor's inner edge, black outside it, his code from behind, a faint shine, and rings where it is knocked on. All sizes in page pixels. Far away it is only a white dot. */
@@ -45,7 +44,7 @@ void main(){ // it lies over every pixel, so each part is only worked out where 
 
 /** film: everything the scenes share, handed over by main.js. Things that change identity are read through it every time: film.ch (this scene's own state, new on every go()), film.T, film.city, film.rec. */
 export function makeHome(film) {
-  const { THREE, A, fig, room, ocean, snow, score, view, renderer, camera, cam, I, V, W, UP, tmp, youRoom, youA, SAMPLE, LINES, coach, $, say, shoot, depth, put, seat, outdoors, veil, slim, lens, inkU, clamp, lerp, ss, damp } = film
+  const { THREE, A, fig, room, ocean, snow, score, view, renderer, camera, cam, I, V, W, UP, tmp, youRoom, youA, SAMPLE, LINES, PAGE, teller, coach, $, say, shoot, depth, put, seat, outdoors, veil, slim, lens, inkU, clamp, lerp, ss, damp } = film
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, glass = makeGlass(THREE), u = glass.u, seen = V(), surround = room.group.getObjectByName('surround'); A.add(glass.mesh) // `warm` in main.js prepares it with everything else in the room
   /** Three knocks as seconds from the first, no closer together and no longer than he can knock. */
   const rhythm = (times) => { let t = times.slice(0, 3).map((v) => v - times[0]); while (t.length < 3) t.push((t.at(-1) || 0) + 0.5); const k = Math.min(1, LONGEST / t[2]); t = t.map((v) => v * k); const a = clamp(t[1], CLOSEST, LONGEST - CLOSEST); return [0, a, clamp(t[2], a + CLOSEST, LONGEST)] }
@@ -53,8 +52,8 @@ export function makeHome(film) {
   const remembered = () => rhythm((film.rec.knocks.length >= 3 ? film.rec : SAMPLE).knocks.map((k) => k.t))
   /** He fills half the picture here, so he is drawn before the room and nothing behind him has to be. */
   const first = (on) => { for (const m of fig.skins) m.renderOrder = on ? -4 : 0 }
-  const end = $('end'), word = $('word'), card = end.querySelector('.last')
-  $('knock-back').addEventListener('pointerdown', () => score.knock('glass', 0.5))
+  const end = $('end'), ending = makeEnding(end, LINES.end, PAGE.links.filter(([n]) => n !== 'Resume'))
+  $('knock-back').addEventListener('pointerdown', () => [0, 0.3, 0.6].forEach((t) => score.knock('glass', 0.5, t)))
   return {
   home: {
     enter({ jumped } = {}) {
@@ -63,11 +62,11 @@ export function makeHome(film) {
       youA.visible = false; youRoom.visible = true; youRoom.glow.visible = false; renderer.shadowMap.autoUpdate = true; inkU.uScratch.value = 0.5; glass.mesh.visible = true; glass.still()
       fig.suit = 0; first(true); fig.ease = 0.8; fig.look(0, 0); seat(V(-1.1, 0.62, -0.72), 0); fig.pose('sleep'); if (!jumped) { veil.a = veil.to = 0; view.u.uVeil.value.setScalar(0) }
       Object.assign(film.ch, { stage: 'dot', q: 0, times: [], auto: null, flare: 0, jolt: 0, side: 1, near: 0, wake: 0, last: 0, moon: room.moon.intensity }); room.moon.intensity *= 0.35; room.moon.shadow.camera.layers.disable(3); I.wheel = 0
-      end.hidden = card.hidden = true; word.textContent = ''; word.className = 'off'; score.mix('silence', 0.3); score.energy = 0; score.clock = false; say(''); this.update(1e-4)
+      end.hidden = true; ending.reset(); score.mix('silence', 0.3); score.energy = 0; score.clock = false; say('', true); this.update(1e-4)
     },
     /** One knock on our side of the glass. Never more than three. */
     knock(x, y, own = true) {
-      const s = film.ch, n = s.times.push(s.t); s.last = s.t; s.flare = 1; if (!calm) s.jolt = 0.35; score.knock('glass', 0.95); score.knock('glass', 0.9, 0, true); this.ripple(x, y, 0.8)
+      const s = film.ch, n = s.times.push(s.t); if (n === 1) say('', true); s.last = s.t; s.flare = 1; if (!calm) s.jolt = 0.35; score.knock('glass', 0.95); score.knock('glass', 0.9, 0, true); this.ripple(x, y, 0.8)
       fig.ease = [0.22, 0.4, 0.3][n - 1]; fig.pose(['stir1', 'stir2', 'listen'][n - 1]); if (own) coach.count(n); if (n === 3) { coach.learn('knock'); s.stage = 'awake'; s.at = s.t; s.beat = rhythm(s.times); score.rhythm = s.beat }
     },
     /** Rings on the glass at a place on the screen, x and y from -1 to 1. power below 0: his. */
@@ -77,15 +76,17 @@ export function makeHome(film) {
       score.knock('glass', 0.6); if (!score.ctx) return
       const t = score.ctx.currentTime, d = score.dry, hit = (f, a, len, to) => score.tone('sine', f, score.env(d, t, a, 0.002, len), t, len + 0.05, to); hit(88, 0.95, 0.26, 48); hit(118, 0.7, 0.2, 66); hit(236, 0.4, 0.09, 150); hit(740, 0.12, 0.13, 700); score.hiss('bandpass', 420, 0.9, score.env(d, t, 1, 0.001, 0.055), t, 0.1)
     },
-    tap() { const s = film.ch; if (s.stage === 'dark' || (s.stage === 'dot' && s.q > NEARBY)) { if (s.stage === 'dot') s.stage = 'dark'; s.auto = null; if (!s.times.length || s.t - s.last > 0.09) this.knock(I.x, I.y) } },
+    tap() { const s = film.ch; if (!s.woke) return; /* first he says where we are */ if (s.stage === 'dark' || (s.stage === 'dot' && s.q > NEARBY)) { if (s.stage === 'dot') s.stage = 'dark'; s.auto = null; if (!s.times.length || s.t - s.last > 0.09) this.knock(I.x, I.y) } },
     update(dt) {
       const s = film.ch, tall = slim(), w = innerWidth, h = innerHeight
       // The approach: held it is quicker, left alone it still comes.
       if (s.stage === 'dot') { s.q = Math.min(1, s.q + dt / lerp(3.4, 2.05, I.push)); if (s.q >= 1) s.stage = 'dark' } else s.q = Math.min(1, s.q + dt / 2)
+      if (!s.seen && s.q > 0.5 && !s.times.length) { s.seen = s.t; say(LINES.asleep) }
+      if (s.seen && !s.woke && !teller.busy && !s.times.length) { s.woke = true; say(LINES.wake) }
       if (s.stage === 'dark') {
-        if (!s.here) { s.here = s.t; s.last = Math.max(s.last, s.t); score.mix('dark', 2.5) }
+        if (!s.here) { s.here = s.t; score.mix('dark', 2.5) } if (!s.times.length && (!s.woke || teller.busy)) s.last = s.t // nothing is asked for until he has said it
         if (!s.auto && s.t - s.last > WAIT) { s.auto = remembered().slice(s.times.length); const t0 = s.auto[0]; s.auto = s.auto.map((v) => s.t + v - t0); coach.count(null) } // nobody there: the first knocks come back by themselves
-        if (!s.auto) { coach.count(s.times.length); if (!s.times.length || s.t - s.last > 3) coach.ask('knock') } // the same words and rings as at the very start
+        if (!s.auto && (s.times.length || (s.woke && !teller.busy))) { coach.count(s.times.length); if (!s.times.length || s.t - s.last > 3) coach.ask('knock') } // the same words and rings as at the very start
         if (s.auto && s.t >= s.auto[0]) { s.auto.shift(); this.knock(0.12, 0.1, false) }
       }
       if (s.stage === 'awake') {
@@ -103,17 +104,11 @@ export function makeHome(film) {
       this.look(dt, tall, w, h)
     },
     /** Black, on the very frame of his last knock. The page in front goes black with it, so nothing at all is left. */
-    cut() { const s = film.ch; s.stage = 'black'; s.at = s.t; veil.a = veil.to = 1; view.u.uVeil.value.setScalar(0); word.textContent = ''; word.className = 'off'; card.hidden = true; end.hidden = false; score.mix('off', 0.03); depth(0.05, 0.06) }, // with nothing in reach of the camera, black costs nothing
+    cut() { const s = film.ch; s.stage = 'black'; s.at = s.t; veil.a = veil.to = 1; view.u.uVeil.value.setScalar(0); end.hidden = false; ending.reset(); ending.draw(0); score.mix('off', 0.4); score.cue(0); depth(0.05, 0.06) }, // with nothing in reach of the camera, black costs nothing
     after() {
-      const s = film.ch, t = s.t - s.at, last = AGAIN + s.beat[2]
-      if (t > WORDS_AT && !s.said) { s.said = true; word.textContent = LINES.end; word.className = ''; score.resolve(); this.hush() }
-      if (t > AGAIN - 0.7 && !s.fades) { s.fades = true; score.quiet(0.9) } // the last knocks stand alone
-      if (t > AGAIN && !s.again) { s.again = true; s.beat.forEach((v) => score.knock('glass', 0.5, v, true)) }
-      if (t > last + CARD - 0.5) word.className = 'off'
-      if (t > last + CARD && s.stage !== 'end') { s.stage = 'end'; card.hidden = false; card.classList.remove('rise'); void card.offsetWidth; card.classList.add('rise'); $('knock-back').focus({ preventScroll: true }) }
+      const s = film.ch, t = s.t - s.at; ending.draw(t); score.cue(t); for (let n = ending.due(t); n > 0; n--) { score.knock('glass', 0.95); score.knock('glass', 0.9, 0, true) } // the visitor's own knock, the very first sound of the film. The music all but stops for them
+      if (ending.done && s.stage !== 'end') { s.stage = 'end'; $('knock-back').focus({ preventScroll: true }) }
     },
-    /** The film's last chord, held far back: resolve() is written to fill the room, and here it only has to be there. */
-    hush() { if (!score.ctx) return; const t = score.ctx.currentTime; for (const [l, v] of [['organ', 0.12], ['pad', 0.14], ['bass', 0.16], ['lead', 0.22]]) { const g = score.bus[l].gain; g.cancelScheduledValues(t); g.setTargetAtTime(v, t, l === 'lead' ? 0.02 : 0.9) } },
     /** The camera, the light and the glass. */
     look(dt, tall, w, h) {
       const s = film.ch, on = s.stage === 'awake' || s.stage === 'answer', close = s.stage === 'answer' || (s.stage === 'awake' && s.t - s.at > LEAN + 0.1); s.near = damp(s.near, close ? 1 : 0, 3.2, dt); s.wake = damp(s.wake, on ? 1 : 0, 2.2, dt); s.flare *= Math.exp(-dt * 3.2); s.jolt *= Math.exp(-dt * 11); s.pulse = (s.pulse || 0) * Math.exp(-dt * 9)
@@ -132,7 +127,7 @@ export function makeHome(film) {
       const cw = (tall ? w * 0.8 : Math.min(w * 0.36, h * 0.62)) * k; u.uCode.value.set(tall ? w * 0.03 * k : -(Math.min(w, h * 2.1) * 0.27) * k, h * 0.24 * k, 1 / cw, 1 / (cw * 0.375)); u.uAa.value = h / view.rt.height; u.uLod.value = Math.max(0, Math.log2((1024 * u.uAa.value) / cw)); glass.tick(dt); u.uDim.value = damp(u.uDim.value, s.stage === 'dark' && s.t - s.last < 30 && s.times.length < 3 ? 0.72 : 0, 4, dt)
     },
     leave() {
-      const s = film.ch; lens(); camera.zoom = 1; camera.updateProjectionMatrix(); glass.mesh.visible = false; room.hideWall(0); room.flash(0); glass.still(); room.moon.intensity = s.moon; room.moon.shadow.camera.layers.enable(3); youRoom.glow.visible = true; snow.points.visible = true; inkU.uScratch.value = 1; fig.look(0, 0); fig.ease = 0.8; first(false); veil.to = 0; end.hidden = card.hidden = true; word.textContent = ''; score.clock = true
+      const s = film.ch; lens(); camera.zoom = 1; camera.updateProjectionMatrix(); glass.mesh.visible = false; room.hideWall(0); room.flash(0); glass.still(); room.moon.intensity = s.moon; room.moon.shadow.camera.layers.enable(3); youRoom.glow.visible = true; snow.points.visible = true; inkU.uScratch.value = 1; fig.look(0, 0); fig.ease = 0.8; first(false); veil.to = 0; end.hidden = true; ending.reset(); score.clock = true
     },
   },
   }

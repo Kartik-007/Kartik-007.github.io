@@ -25,8 +25,8 @@ for (const [S, s] of SIDES) {
 }
 for (const [S, s] of SIDES) BONES.push(['toe' + S, 'foot' + S, 0.1 * s, -0.88 - SOLE + HINGE, -BALL]) // toes bend as the heel comes up
 const B = Object.fromEntries(BONES.map((b, i) => [b[0], i])), UP = BONES.map((b) => (b[1] ? B[b[1]] : -1)), REST = BONES.map((b) => V(b[2], b[3], b[4])), OFF = REST.map((p, i) => (UP[i] < 0 ? p.clone() : p.clone().sub(REST[UP[i]])))
-/** Bones that only follow others, for the clothes: half a shoulder and half an elbow, so cloth turns the corner in two easy bends, and the last joint of each finger. Poses know nothing of them. */
-const HELP = SIDES.flatMap(([S]) => [['sho' + S, 'chest', REST[B['arm' + S]]], ['elb' + S, 'arm' + S, REST[B['fore' + S]]], ...[0, 1, 2, 3].map((i) => [`h${i}${S}`, `g${i}${S}`, REST[B[`f${i}${S}`]].clone().add(V(0, -FINGERS[i][2] * 0.79, 0))])]); HELP.forEach(([n], i) => { B[n] = BONES.length + i })
+/** Bones that only follow others, for the clothes: half a shoulder, an upper arm with half its twist, and half an elbow, so cloth turns the corner in two easy bends and a turned arm never wrings it out, and the last joint of each finger. Poses know nothing of them. */
+const HELP = SIDES.flatMap(([S]) => [['sho' + S, 'chest', REST[B['arm' + S]]], ['upr' + S, 'chest', REST[B['arm' + S]]], ['elb' + S, 'arm' + S, REST[B['fore' + S]]], ...[0, 1, 2, 3].map((i) => [`h${i}${S}`, `g${i}${S}`, REST[B[`f${i}${S}`]].clone().add(V(0, -FINGERS[i][2] * 0.79, 0))])]); HELP.forEach(([n], i) => { B[n] = BONES.length + i })
 const HEAD = V(0, 0.705, -0.002) // middle of the helmet at rest
 /** Pelvis above the floor when standing, and above the floor on a 0.5 m seat. */
 const STAND = 0.962, SIT = 0.62
@@ -112,9 +112,9 @@ const SIZE = { position: 3, normal: 3, skinIndex: 4, skinWeight: 4, aA: 4, aF: 4
 class Kit {
   constructor() { this.n = this.m = 0; this.cap = 1 << 16; this.a = {}; for (const k in SIZE) this.a[k] = new (k === 'skinIndex' ? Uint16Array : Float32Array)(this.cap * SIZE[k]); this.i = new Uint32Array(1 << 18) } // n corners and m thirds of triangles so far; the arrays have room to spare
   grow(n, m) { while (this.n + n > this.cap) { this.cap *= 2; for (const k in this.a) { const o = this.a[k]; (this.a[k] = new o.constructor(o.length * 2)).set(o) } } while (this.m + m > this.i.length) { const o = this.i; (this.i = new Uint32Array(o.length * 2)).set(o) } }
-  /** mark: cloth with the print on it, or a part of the helmet. bone: a bone name or (x, y, z, which corner) => [name, weight, ...], four at most. core: where the part comes out of when it grows. wait: when it starts, 0 to 0.55. */
+  /** mark: cloth with the print on it (1 on the body, up to 2 on a sleeve; `dir` then gives the place its pen lines are ruled by, see clothTone), or a part of the helmet. bone: a bone name or (x, y, z, which corner) => [name, weight, ...], four at most. core: where the part comes out of when it grows. wait: when it starts, 0 to 0.55. */
   add(g, { m, bone, tone = 0.95, dir = [0.1, 1, 0.06], core = (x, y, z) => [x * 0.5, y, z * 0.5], wait = 0, hard = !g.c, mark = 0 }) {
-    const N = g.p.length / 3; this.grow(N, g.t.length); const { a, i } = this, o = this.n, p = Float32Array.from(g.p), n = new Float32Array(N * 3), v = V(), q = V(), w = V(), e = V(), nm = m && new THREE.Matrix3().getNormalMatrix(m), D = V(...dir)
+    const N = g.p.length / 3; this.grow(N, g.t.length); const { a, i } = this, o = this.n, p = Float32Array.from(g.p), n = new Float32Array(N * 3), v = V(), q = V(), w = V(), e = V(), nm = m && new THREE.Matrix3().getNormalMatrix(m), own = typeof dir === 'function', D = own ? V() : V(...dir)
     for (let k = 0; k < N; k++) { v.fromArray(p, k * 3); if (m) v.applyMatrix4(m); v.toArray(p, k * 3); if (g.n) { v.fromArray(g.n, k * 3); if (nm) v.applyNormalMatrix(nm); v.toArray(n, k * 3) } }
     if (m) D.transformDirection(m)
     const mid = V(); for (let k = 0; k < N; k++) mid.add(v.fromArray(p, k * 3)); mid.divideScalar(N)
@@ -124,7 +124,7 @@ class Kit {
     for (let k = 0; k < N; k++) {
       const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], b = fixed || bone(x, y, z, k), c = core(x, y, z, k), O = o + k, o3 = O * 3, o4 = O * 4; v.set(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]).normalize(); if (!g.n) v.multiplyScalar(s)
       a.position[o3] = x; a.position[o3 + 1] = y; a.position[o3 + 2] = z; a.normal[o3] = v.x; a.normal[o3 + 1] = v.y; a.normal[o3 + 2] = v.z; for (let j = 0; j < 4; j++) { const on = b[j * 2]; a.skinIndex[o4 + j] = on ? B[on] : 0; a.skinWeight[o4 + j] = on ? b[j * 2 + 1] : 0; a.aF[o4 + j] = g.c ? g.c[k * 4 + j] : 1 - (j & 1) }
-      a.aA[o4] = tone; a.aA[o4 + 1] = typeof wait === 'number' ? wait : wait(x, y, z); a.aA[o4 + 2] = +hard; a.aA[o4 + 3] = mark; a.aD[o3] = D.x; a.aD[o3 + 1] = D.y; a.aD[o3 + 2] = D.z; a.aC[o3] = c[0]; a.aC[o3 + 1] = c[1]; a.aC[o3 + 2] = c[2]
+      a.aA[o4] = tone; a.aA[o4 + 1] = typeof wait === 'number' ? wait : wait(x, y, z); a.aA[o4 + 2] = +hard; a.aA[o4 + 3] = typeof mark === 'number' ? mark : mark(k); if (own) D.fromArray(dir(k)); a.aD[o3] = D.x; a.aD[o3 + 1] = D.y; a.aD[o3 + 2] = D.z; a.aC[o3] = c[0]; a.aC[o3 + 1] = c[1]; a.aC[o3 + 2] = c[2]
     }
   }
   build() {
@@ -203,31 +203,33 @@ const hoodie = (kit, CLOTH) => {
   for (let i = 0; i <= NU; i++) for (let j = 0; j < NA; j++) if (!hole(i, j)) { const y = lerp(Y0, Y1, i / NU), q = trunkAt(BODY_CUT, y, (j / NA) * TAU), l = 1 + (swell(...q, 0) * lerp(0.012, 0.028, ss(0.2, 0, y))) / 0.15; id[i * NA + j] = P.length / 3; P.push(q[0] * l, y - 0.06 * ss(0.45, 0.53, y) * ss(0, -0.09, q[2]), q[2] * l); what.push([-1, i, j]) }
   const quad = (a, b, c, d) => T.push(a, c, b, b, c, d)
   for (let i = 0; i < NU; i++) for (let j = 0; j < NA; j++) { const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1); if (a >= 0 && b >= 0 && c >= 0 && d >= 0) quad(a, b, c, d) }
-  const R = curve([0.03, 0.093], [0.1, 0.088], [0.2, 0.08], [0.28, 0.08], [0.37, 0.073], [0.43, 0.073], [0.465, 0.066], [0.488, 0.054], [0.505, 0.0462]), first = [], M0 = 0.035, M1 = 0.505
+  // fullest at the shoulder and the biceps, then a steady taper from the elbow to the cuff
+  const R = curve([0.03, 0.097], [0.1, 0.09], [0.17, 0.0825], [0.24, 0.0735], [0.29, 0.069], [0.35, 0.0625], [0.42, 0.0555], [0.465, 0.052], [0.488, 0.05], [0.505, 0.0462]), first = [], ruled = [], M0 = 0.035, M1 = 0.505
   SIDES.forEach(([S, s], n) => {
     const mid = s > 0 ? 0 : NA / 2, loop = [], put = (i, j) => loop.push(at(i, mid + s * j)); for (let j = 0; j < W; j++) put(HI, j); for (let i = HI; i > LO; i--) put(i, W); for (let j = W; j > -W; j--) put(LO, j); for (let i = LO; i < HI; i++) put(i, -W); for (let j = -W; j < 0; j++) put(HI, j)
     first[n] = P.length / 3; let last = loop
-    for (let g = 1; g <= NM; g++) { const end = g === NM, m = min(M1, lerp(M0, M1, g / (NM - 1))), r = end ? 0.039 : R(m)[0], now = [], w = ss(0, 11, g); for (let k = 0; k < RING; k++) { const a = (k / RING) * TAU, t = r * (1 - 0.22 * max(0, cos(a)) * ss(0.16, 0.03, m)), v = V(0.192 * s + s * cos(a) * t, 0.415 - m, sin(a) * r), sw = (swell(v.x, v.y, v.z, n * 9 + 3) * 0.02) / r; v.x += s * cos(a) * r * sw; v.z += sin(a) * r * sw; v.applyMatrix4(CUT[n].arm); const o = loop[k] * 3; now.push(P.length / 3); P.push(lerp(P[o], v.x, w), lerp(P[o + 1], v.y, w), lerp(P[o + 2], v.z, w)); what.push([n, g, k]) } for (let k = 0; k < RING; k++) { const l = (k + 1) % RING; s < 0 ? quad(last[k], last[l], now[k], now[l]) : quad(last[l], last[k], now[l], now[k]) } last = now }
+    for (let g = 1; g <= NM; g++) { const end = g === NM, m = min(M1, lerp(M0, M1, g / (NM - 1))), r = end ? 0.039 : R(m)[0], now = [], w = ss(0, 11, g); for (let k = 0; k < RING; k++) { const a = (k / RING) * TAU, t = r * (1 - 0.14 * max(0, cos(a)) * ss(0.16, 0.03, m)), v = V(0.192 * s + s * cos(a) * t, 0.415 - m, sin(a) * r), sw = (swell(v.x, v.y, v.z, n * 9 + 3) * 0.012) / r; v.x += s * cos(a) * r * sw; v.z += sin(a) * r * sw; const o = loop[k] * 3; ruled[P.length / 3] = [lerp(P[o], 0.192 * s + s * cos(a) * r, w), lerp(P[o + 1], 0.415 - lerp(M0, M1, g / (NM - 1)), w), lerp(P[o + 2], sin(a) * r, w)]; v.applyMatrix4(CUT[n].arm); now.push(P.length / 3); P.push(lerp(P[o], v.x, w), lerp(P[o + 1], v.y, w), lerp(P[o + 2], v.z, w)); what.push([n, g, k]) } for (let k = 0; k < RING; k++) { const l = (k + 1) % RING; s < 0 ? quad(last[k], last[l], now[k], now[l]) : quad(last[l], last[k], now[l], now[k]) } last = now }
   })
-  const C = new Cloth(P, T), arm = new Float32Array(C.n), w = new Float32Array(C.n), side = new Uint8Array(C.n)
+  const C = new Cloth(P, T), arm = new Float32Array(C.n), w = new Float32Array(C.n), wide = new Float32Array(C.n), ink = Float32Array.from(what.flatMap((_, k) => ruled[k] || [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]])), side = new Uint8Array(C.n)
   // the joint: how much each corner belongs to the arm, and smoothing over the seam
-  what.forEach(([n, i, j], k) => { if (n >= 0) { side[k] = n; arm[k] = 0.42 + 0.58 * ss(0, 20, i); w[k] = ss(17, 5, i) } else { const d = min(j, NA - j, abs(j - NA / 2)), l = P[k * 3] < 0 ? 1 : 0, dx = max(0, d - W) * 0.0094, dy = max(0, LO - i, i - HI) * 0.0078, q = hypot(dx / 0.085, dy / (i < LO ? 0.16 : 0.06)); side[k] = l; arm[k] = 0.42 * (1 - min(1, q)) ** 1.5; w[k] = ss(1, 0.35, hypot(dx / 0.05, dy / 0.05)) } })
+  what.forEach(([n, i, j], k) => { if (n >= 0) { side[k] = n; arm[k] = 0.42 + 0.58 * ss(0, 15, i); w[k] = ss(17, 5, i); wide[k] = ss(20, 4, i) } else { const d = min(j, NA - j, abs(j - NA / 2)), l = P[k * 3] < 0 ? 1 : 0, dx = max(0, d - W) * 0.0094, dy = max(0, LO - i, i - HI) * 0.0078, q = hypot(dx / 0.085, dy / (i < LO ? 0.16 : 0.06)); side[k] = l; arm[k] = 0.42 * (1 - min(1, q)) ** 1.5; w[k] = ss(1, 0.35, hypot(dx / 0.05, dy / 0.05)); wide[k] = ss(1, 0.2, hypot(dx / 0.11, dy / 0.11)) } })
   C.smooth(w, 26); C.smooth(w.map((v) => min(1, v * 2)), 14, arm, 1); C.normals()
+  what.forEach(([n, i], k) => { if (n >= 0) C.up[k] = 0.024 * ss(-3, 4, i) * ss(15, 5, i) }); C.smooth(wide, 24, C.up, 1); C.smooth(wide, 60, ink); C.press(); C.normals() // the smoothing eats the shoulder muscle: give it back
   // the seam of the dropped shoulder: one heavy line, all the way round
   what.forEach(([n, i], k) => { if (n >= 0 && abs(i - SEAM) < 4) { C.c[k * 4 + 2] = (i - SEAM) * 0.9 + 0.01; C.c[k * 4 + 3] = 1.1 * ss(4, 2, abs(i - SEAM)); C.own[k * 2 + 1] = 255 } })
   // the folds, drawn by hand: body lines go through [degrees (90: middle of the back, 0: his right side), height], sleeve lines through [degrees (0: outside, 90: back, 180: inside, -90: front), metres down the arm]
   const onBody = ([a, y]) => at(row(y), Math.round((a / 360) * NA)), onArm = (n) => ([a, m]) => first[n] + (clamp(Math.round(((m - M0) / (M1 - M0)) * NM), 1, NM) - 1) * RING + ((Math.round((a / 360) * RING) % RING) + RING) % RING
   for (const [o, ...p] of BODY_FOLDS) { const q = p.map(onBody); if (q.every((k) => k >= 0)) C.fold(q, o) }
-  SIDES.forEach((_, n) => { for (const [o, ...p] of ARM_FOLDS(n)) C.fold(p.map(onArm(n)), o); for (const [o, ...p] of PULL(n)) C.fold(p.map((q) => (q[2] ? onBody([n ? 180 - q[0] : q[0], q[1]]) : onArm(n)(q))).filter((k) => k >= 0), o) })
+  SIDES.forEach((_, n) => { for (const [o, ...p] of ARM_FOLDS(n)) C.fold(p.map(onArm(n)), { ...o, d: o.d * lerp(1, 0.55, ss(0.29, 0.36, p[1][1])) }); for (const [o, ...p] of PULL(n)) C.fold(p.map((q) => (q[2] ? onBody([n ? 180 - q[0] : q[0], q[1]]) : onArm(n)(q))).filter((k) => k >= 0), o) })
   C.tidy(); C.press(); C.normals()
   const p = V(), nn = V(), cores = [], bones = [], N = C.N
   for (let k = 0; k < C.n; k++) {
     const n = side[k], S = SIDES[n][0], s = SIDES[n][1], t = three(clamp(arm[k])), m = what[k][0] >= 0 ? lerp(M0, M1, what[k][1] / NM) : 0; p.fromArray(P, k * 3); nn.fromArray(N, k * 3); hang(p, nn, n, t); p.toArray(P, k * 3); nn.toArray(N, k * 3); const [x, y, z] = p
-    if (m > 0.2) { const e = three(clamp((m - 0.2) / 0.16)); bones.push(['arm' + S, e[0], 'elb' + S, e[1], 'fore' + S, e[2]]) } else { const b = spineBone(x, y); bones.push(t[2] + t[1] < 0.004 ? b : t[2] > 0.99 ? ['arm' + S, 1] : [b[0], b[1] * t[0], ...(b[2] ? [b[2], b[3] * t[0]] : [b[0], 0]), 'sho' + S, t[1], 'arm' + S, t[2]]) }
+    if (m > 0.222) { const e = three(clamp((m - 0.222) / 0.106)); bones.push(['arm' + S, e[0], 'elb' + S, e[1], 'fore' + S, e[2]]) } else { const b = spineBone(x, y), full = ss(0.06, 0.215, m); bones.push(t[2] + t[1] < 0.004 ? b : m > 0.06 ? ['chest', t[0], 'sho' + S, t[1], 'upr' + S, t[2] * (1 - full), 'arm' + S, t[2] * full] : [b[0], b[1] * t[0], 'sho' + S, t[1], ...(b[2] ? [b[2], b[3] * t[0]] : [b[0], 0]), 'upr' + S, t[2]]) } // shares must add up to one: he can be a mile from the middle of the world
     const a = ss(0.4, 0.9, arm[k]); cores.push([lerp(x * 0.8, 0.2 * s + (x - 0.2 * s) * 0.6, a), y, z * lerp(0.8, 0.6, a)])
   }
   const core = (x, y, z) => [x * 0.8, y, z * 0.8]
-  kit.add({ p: P, n: N, c: C.c, t: T }, { bone: (x, y, z, k) => bones[k], core: (x, y, z, k) => cores[k], tone: CLOTH, mark: 1 })
+  kit.add({ p: P, n: N, c: C.c, t: T }, { bone: (x, y, z, k) => bones[k], core: (x, y, z, k) => cores[k], tone: CLOTH, dir: (k) => ink.subarray(k * 3, k * 3 + 3), mark: (k) => (what[k][0] < 0 ? 1 : what[k][1] > SEAM ? 2 : 1 + 0.45 * ss(0, 5, what[k][1])) })
   // ribbing: every rib stands out by itself; the edge turns in, so it has a thickness
   const rib = (f, n, nu, o) => kit.add(grid(nu, n * 4, (u, a) => { const v = cos(a * n), e = u < 0.12 ? 1 - u / 0.12 : u > 0.9 ? (u - 0.9) / 0.1 : 0; return [...f(u, a, 1 + v * o.deep - 0.1 * e * e), v + 0.35, 0.55] }), o)
   rib((u, a, k) => { const y = lerp(-0.094, -0.022, u), q = trunkAt(BODY_CUT, max(y, -0.075), a); return [q[0] * k, y, q[2] * k] }, 60, 7, { bone: 'hips', tone: CLOTH * 0.86, core, deep: 0.012 })
@@ -508,11 +510,29 @@ vec3 hardTone(float l, vec3 p, vec3 n){
   return vec3(pow(fill * (1. - .94 * ruled(p, d, smoothstep(.52, .95, D) * .55)), 2.2));
 }
 ${HAIR_GLSL}
+// Cloth is ruled by a steadier pen than inkHatch: the lines bow a little, but never wander. s runs across them, px is how far it moves in a pixel.
+float ruling(float s, float px, vec3 p, float w, float seed){
+  if (w < .004) return 0.; float want = log2(1. / (max(px, 1e-6) * uSpacing)), lo = exp2(floor(want)), k = fract(want); vec3 q = p * lo;
+  float c = s * lo + (n3(q * .1 + seed + uBoil * .013) - .5) * .7, press = w * (.7 + .6 * n3(q * .2 + seed * 7.7 + 20. + uBoil * .37));
+  return max(inkLine(c, press, px * lo), inkLine(c * 2., press * smoothstep(.15, 1., k), px * lo * 2.));
+}
+// The same tones as inkTone. On a sleeve (vMark 2) the first lines run round the arm and the second ones wind round it, by where the cloth was on a plain straight sleeve, so folds and bends don't shake them.
+vec3 clothTone(float L, vec3 p, vec3 n, float tone){
+  vec3 d1 = normalize(vec3(.1, 1., .06)), d2 = normalize(vec3(1.35, .18, -.1)); if (vMark < 1.2 && abs(dot(normalize(n), d1)) > .82) { vec3 t = d1; d1 = d2; d2 = t; }
+  vec3 px = dFdx(p), py = dFdy(p); float fp = length(abs(px) + abs(py)) * uPenPx + 1e-6, l = L * tone + (n3(p * (.035 / fp) + 5.) - .5) * .05, D = 1. - clamp(l, 0., 1.); bool dark = l <= .13;
+  float fill = l > .56 ? .80 : l > .3 ? .56 : .30, s1 = dot(p, d1), g1 = length(vec2(dot(px, d1), dot(py, d1)));
+  if (dark) return vec3(pow(max(mix(.012, .05 + .9 * max(l, 0.), ruling(s1, g1, p, .17, 1.) * uScratch * smoothstep(-.05, .09, l + .03 * uScratch)), 0.), 2.2));
+  float A = ruling(s1, g1, p, smoothstep(.34, .86, D) * .62, 1.); if (D < .625) return vec3(pow(fill * (1. - .94 * A), 2.2));
+  float s2 = dot(p, d2), g2 = length(vec2(dot(px, d2), dot(py, d2)));
+  if (vMark > 1.5) { vec2 a = vec2(abs(p.x) - .192, p.z); float r = dot(a, a) + 1e-5, e = sign(p.x); s2 = p.y + .0795775 * atan(a.y, a.x); g2 = length(vec2(px.y, py.y) + .0795775 * vec2(a.x * px.z - a.y * px.x * e, a.x * py.z - a.y * py.x * e) / r); } // half a metre a turn, so it closes
+  float C = ruling(s2, g2, p, smoothstep(.62, .92, D) * .5, 9.);
+  return vec3(pow(fill * (1. - .94 * max(A, C)), 2.2));
+}
 float crease(float c, float g, float px){ float w = fwidth(c) + 1e-5, k = px * g; return (1. - smoothstep(w * (k - .45), w * (k + .45), abs(c))) * step(.12, g) * (1. - smoothstep(.45, 1.1, w)); }
 vec3 figTone(float L, vec3 p, vec3 n, vec3 dir, float tone){
   if (vLid > .999) discard; // the part of the helmet that is not there yet
   if (vHard > 1.5) return hairInk(L * 1.12, vF);
-    float t = tone * vTone, px = uSpacing / 5.2 * (.55 + .8 * n3(p * 23. + uBoil * .17)), ln = max(crease(vF.x, vF.y, px), crease(vF.z, vF.w, px)); L *= mix(1.12, 1., vHard); vec3 c = vHard > .5 ? hardTone(L * t, p, n) : inkTone(L, p, n, vD, t);
+    float t = tone * vTone, px = uSpacing / 5.2 * (.55 + .8 * n3(p * 23. + uBoil * .17)), ln = max(crease(vF.x, vF.y, px), crease(vF.z, vF.w, px)); L *= mix(1.12, 1., vHard); vec3 c = vHard > .5 ? hardTone(L * t, p, n) : vMark > .5 ? clothTone(L, p, n, t) : inkTone(L, p, n, vD, t);
   if (vMark > .5 && p.z > .04) { // the print: a dark block, and lines too small to read
     vec2 q = p.xy + (vec2(n3(p * 70.), n3(p * 70. + 9.)) - .5) * .004; float r = (q.y - .052) / .0175, i = floor(r), f = fract(r);
     if (abs(q.x) < .1 && abs(q.y - .262) < .09) { t *= .14; c = inkTone(L, p, n, vec3(.6, .8, 0.), t); ln = 0.; }
@@ -529,7 +549,7 @@ void main(){ vec2 p = vUv * 2. - 1.; p += vec2(h(uBoil), h(uBoil + 5.)) * .008; 
 
 /** One skin on the skeleton. */
 const skin = (geo, skeleton, uGrow, worn, uLift) => {
-  const uniforms = { uGrow, uLift, uWorn: { value: worn } }, m = new THREE.SkinnedMesh(geo, inkMaterial({ tone: 1, vertexHead: VERT_HEAD, vertexBody: 'vF = aF; if (aA.z < 1.5) vF.yw = max(vF.yw, -vF.yw * (position.x > 0. ? uLift.x : uLift.y)); vD = aD; vTone = aA.x; vHard = aA.z; vMark = uWorn * aA.w;\n' + VERT_BODY, fragmentHead: FRAG_HEAD, fragmentBody: 'if (vHard > 1.5) diffuseColor.a = hairLine(inkLight, vF);', uniforms }))
+  const uniforms = { uGrow, uLift, uWorn: { value: worn } }, m = new THREE.SkinnedMesh(geo, inkMaterial({ tone: 1, vertexHead: VERT_HEAD, vertexBody: 'vF = aF; if (aA.z < 1.5) vF.yw = max(vF.yw, -vF.yw * (position.x > 0. ? uLift.x : uLift.y)); vD = aD; vTone = aA.x; vHard = aA.z; vMark = uWorn * aA.w; if (vMark > .5) { vInkP = aD; vD = vec3(.1, 1., .06); }\n' + VERT_BODY, fragmentHead: FRAG_HEAD, fragmentBody: 'if (vHard > 1.5) diffuseColor.a = hairLine(inkLight, vF);', uniforms }))
   const shadow = (d) => { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY) }; return d }
   m.customDepthMaterial = shadow(new THREE.MeshDepthMaterial()); m.customDistanceMaterial = shadow(new THREE.MeshDistanceMaterial())
   m.bind(skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(), 1.5); return m
@@ -635,11 +655,11 @@ const POSES = {
     }
   },
   rap(P, t, f) { // half out of the chair, his weight on the left hand, the right at the glass
-    const n = floor(f.rap * 24 + 0.05), far = n < RAP.length ? RAP[n] : lerp(RAP.at(-1), NEAR, ss(0.2, 0.4, f.rap)), back = (far - NEAR) / 0.057, b = sin(t * 1.4) * 0.008
-    P.hip.set(-0.03, 0.13, -0.09); P.rot('hips', -0.5, 0.08, 0.03).rot('spine', -0.32 + b, 0.1, 0.04).rot('chest', -0.26, 0.14 - 0.06 * back, 0.03).rot('neck', 0.32, -0.14).rot('head', 0.33 - 0.03 * back, -0.12)
+    const n = floor(f.rap * 24 + 0.05), far = n < RAP.length ? RAP[n] : lerp(RAP.at(-1), NEAR, ss(0.2, 0.4, f.rap)), back = (far - NEAR) / 0.057, lead = ((RAP[n + 1] ?? far) - NEAR) / 0.057, b = sin(t * 1.4) * 0.008 // lead: the shoulder is a drawing ahead of the fist
+    P.hip.set(-0.03, 0.115, -0.025); P.rot('hips', -0.46, 0.06, 0.03).rot('spine', -0.28 + b, 0.07, 0.04).rot('chest', -0.23 + 0.03 * lead, 0.1 - 0.09 * lead, 0.03).rot('neck', 0.22, -0.11).rot('head', 0.22 - 0.03 * back, -0.1)
     P.reach('leg', 'R', V(0.16, 0.082 - SIT, -0.3), V(0.25, 0.1, -1)).flatFoot('R', 0.2); P.reach('leg', 'L', V(-0.15, 0.082 - SIT, -0.12), V(-0.25, 0.1, -1)).flatFoot('L', 0.25)
     P.reach('arm', 'L', V(-0.24, DESK + 0.055, -0.62), V(-1, 0.1, 0.5)).aimHand('L', V(-0.12, -0.1, -1), V(0, -1, 0)).curl('L', 0.05)
-    const dir = V(-0.1, 0.42 + 0.3 * back, -1), palm = V(-0.3, -1, -0.3), T = v8.set(0.11, 0.5, -0.85), pole = V(0.95, -0.85, 0.3); P.curl('R', [1.3, 1.26, 1.32, 1.42, 0.9], 1.35); P.q[B.f4R].copy(FIST[0]); P.q[B.g4R].copy(FIST[1])
+    const dir = V(-0.1, 0.42 + 0.42 * back, -1), palm = V(-0.3, -1, -0.3), T = v8.set(0.11, 0.5, -0.85), pole = V(0.42, -1, 0.15); P.curl('R', [1.3, 1.26, 1.32, 1.42, 0.9], 1.35); P.q[B.f4R].copy(FIST[0]); P.q[B.g4R].copy(FIST[1])
     P.reach('arm', 'R', T, pole).aimHand('R', dir, palm); knuckle(P, v9).sub(GLASS); v9.z -= far; P.reach('arm', 'R', T.sub(v9), pole).aimHand('R', dir, palm)
   },
   act(P, t, f) { f.act(P, t) }, // a performance written elsewhere (walk.js)
@@ -701,8 +721,8 @@ export function makeFigure(like, hair = hairAsked()) {
   const shrug = (P, S, s, br) => { const up = clamp(v5.set(0, -1, 0).applyQuaternion(P.q[B['arm' + S]]).y + 0.75, 0, 1.6); return v5.set(-s * 0.012 * up, 0.035 * up + br * 0.003, 0) } // shoulders rise with the arms
   /** The bones between: half the swing of the shoulder and a third of its twist, half the elbow, and fingertips that curl with the joint before them. */
   const follow = (S, s, i) => {
-    const q = bones[i].quaternion, h = extra[B['sho' + S] - BONES.length], a = 2 * Math.atan2(q.y, q.w), tw = a > PI ? a - TAU : a < -PI ? a + TAU : a, up = clamp(v5.set(0, -1, 0).applyQuaternion(q).y + 0.75, 0, 1.6); q3.setFromAxisAngle(YUP, -tw).premultiply(q); h.quaternion.identity().slerp(q3, 0.5).multiply(q3.setFromAxisAngle(YUP, tw * 0.34)); h.position.copy(OFF[i]).addScaledVector(v5.copy(bones[i].position).sub(OFF[i]), 0.7)
-    extra[B['elb' + S] - BONES.length].quaternion.identity().slerp(bones[B['fore' + S]].quaternion, 0.5); uLift.value.setComponent(s > 0 ? 0 : 1, ss(0.1, 0.95, up))
+    const q = bones[i].quaternion, h = extra[B['sho' + S] - BONES.length], a = 2 * Math.atan2(q.y, q.w), tw = a > PI ? a - TAU : a < -PI ? a + TAU : a, up = clamp(v5.set(0, -1, 0).applyQuaternion(q).y + 0.75, 0, 1.6); q3.setFromAxisAngle(YUP, -tw).premultiply(q); const u = extra[B['upr' + S] - BONES.length]; u.quaternion.copy(q3).multiply(q2.setFromAxisAngle(YUP, tw * 0.5)); u.position.copy(bones[i].position); h.quaternion.identity().slerp(q3, 0.5).multiply(q3.setFromAxisAngle(YUP, tw * 0.16)); h.position.copy(OFF[i]).addScaledVector(v5.copy(bones[i].position).sub(OFF[i]), 0.7)
+    const c = extra[B['elb' + S] - BONES.length], k = B['fore' + S]; c.quaternion.identity().slerp(bones[k].quaternion, 0.5); c.position.copy(OFF[k]); c.position.z += 0.014 * ss(0.5, 1.7, 2 * Math.acos(min(1, abs(bones[k].quaternion.w)))); /* the point of the elbow pushes out */ uLift.value.setComponent(s > 0 ? 0 : 1, ss(0.1, 0.95, up))
     for (let k = 0; k < 4; k++) extra[B[`h${k}${S}`] - BONES.length].quaternion.identity().slerp(bones[B[`g${k}${S}`]].quaternion, 0.6)
     const fist = grow < 0.5 ? ss(0.95, 1.25, 2 * Math.acos(min(1, abs(bones[B['f0' + S]].quaternion.w)))) : 0; bones[B['f4' + S]].position.copy(OFF[B['f4' + S]]).add(v5.set(-0.0005 * s, -0.014, 0.0105).multiplyScalar(fist)) // the root of the thumb comes across a fist
   }

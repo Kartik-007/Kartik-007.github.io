@@ -24,8 +24,9 @@ import { chart } from './brush.js'
 import { clamp, lerp, ss, damp, TAU } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
 import { makeCoach } from './coach.js'
+import { makeTeller } from './teller.js'
 import { makeDoorway } from './doorway.js'
-import { READS, JOBS, LINES, LESSONS, MONTHS, monthName, PROJECTS, HOLD, CHAPTERS, NOTES } from './story.js'
+import { READS, JOBS, LINES, LESSONS, MONTHS, monthName, PROJECTS, HOLD, CHAPTERS, NOTES, PAGE } from './story.js'
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -101,9 +102,8 @@ const handOn = (s, press) => { s.hand ??= { x: I.x, y: I.y, up: !I.hold }; if (!
 const steer = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.07) ** 1.5
 
 // ---------------------------------------------------------------- words on screen
-let lineTimer, lineAt = 0 // lineAt: since when a line of the story is up, or null
-function say(text, secs = 7) { clearTimeout(lineTimer); lineAt = text ? T : null; const l = $('line'); l.classList.add('off'); if (!text) return; lineTimer = setTimeout(() => { l.textContent = ''; for (const s of [text].flat()) { const e = document.createElement('span'); e.textContent = s; l.append(e) } l.classList.remove('off'); if (secs) lineTimer = setTimeout(() => { lineAt = null; l.classList.add('off') }, secs * 1000) }, l.textContent ? 420 : 0) }
-const coach = makeCoach({ root: $('coach'), lessons: LESSONS, I, line: { age: () => (lineAt === null ? null : T - lineAt), clear: () => say('') } })
+const teller = makeTeller($('line'), LINES.dark), say = (text, cut) => teller.say(text, cut) // one line of the story, in its turn
+const coach = makeCoach({ root: $('coach'), lessons: LESSONS, I, line: teller })
 const doorway = makeDoorway({ renderer, root: $('labels'), bar: document.querySelector('.top'), I, camera, fig, coach, score, calm }) // the way back out of a room, and out of the years
 const early = () => now === 'room' && !['window', 'shelf', 'exit'].includes(ch.stage) // the dark opening: no map yet
 $('n-teach').onclick = () => { coach.forget(); $('notes-btn').click(); jump('room') }
@@ -112,7 +112,7 @@ const card = makeCard($('labels'), (id, down) => named(ship.gates.find((g) => g.
 const signs = makeSigns($('labels'), (id, down) => (id === 'window' ? now === 'room' && (ch.going = true) : named(PLACES.find((p) => p.id === id), down)))
 const hideLabels = () => { signs.hide(); card.hide() }
 const CLICK = () => (I.touch ? 'Tap' : 'Click') // what to do with a sign; guide.js draws the mouse or the finger beside it
-const PLACES = [{ id: 'ship', name: 'The ship', kind: 'What he built' }, { id: 'canyon', name: 'The black hole', kind: 'You’ve seen this before' }, { id: 'water', name: 'The years', kind: 'His career', mesh: yearsWorld.mesh }, { id: 'city', name: 'Earth', kind: 'Back to New York', mesh: earth.mesh }]
+const PLACES = [{ id: 'ship', name: 'The ship', kind: 'What I built' }, { id: 'canyon', name: 'The black hole', kind: 'You’ve seen this before' }, { id: 'water', name: 'The years', kind: 'My career', mesh: yearsWorld.mesh }, { id: 'city', name: 'Earth', kind: 'Back to New York', mesh: earth.mesh }]
 /** A name or a card in space was pressed. Held, it is like pointing at the place itself: the visitor flies there. Let go quickly, it was a click, and he takes them. */
 const named = (w, down) => { if (now !== 'ship' || ch.trip) return; if (!down) { if (!(T - ch.namedAt < 0.6)) pick(w); return } Object.assign(ch, { named: w, namedAt: T, to: null, lock: w, grip: 0, slow: false, free: true, hx: I.x, hy: I.y }) }
 const pick = (g) => { if (now === 'ship' && !ch.trip && ch.to !== g) { ch.to = g; ch.in = false; ch.lock = null; coach.again('faster'); score.whoosh(0.2) } } // clicked: he goes there by himself, right through a door
@@ -139,7 +139,7 @@ function go(id, data = {}) { seen.add(id); C[now].leave?.(id); now = document.bo
 let jumping = false, paused = false
 async function jump(id, data = { jumped: true }) {
   if (jumping) return; jumping = true; closeSheets(); veilTo(1, 9); await sleep(420); while (!ready || (data.id && !worldOf(data.id))) await sleep(60); if (data.id) await worldOf(data.id).ready // a room may still be building
-  $('project').hidden = $('date').hidden = true; lens(); score.reset(); say(''); go(id, data); veilTo(0, 1.6, null); jumping = false
+  $('project').hidden = $('date').hidden = true; lens(); score.reset(); say('', true); go(id, data); veilTo(0, 1.6, null); jumping = false
 }
 const put = (s) => { scene = s; if (s === A) before = null; if (fig.root.parent !== s) s.add(fig.root) }
 function outdoors(on) { room.group.visible = true; room.shell.visible = on; keyA.intensity = on ? 1.9 : 0; fillA.intensity = on ? 0.22 : 0 }
@@ -173,7 +173,7 @@ function itemOf(hit) { const n = hit?.object.userData.name; if (!n) return null;
 /** Whether they point at the window, or through it. */
 function atWindow(hit) { ray.setFromCamera(tmp2.set(I.x, I.y, 0), camera); const o = room.group.worldToLocal(tmp.copy(ray.ray.origin)), p = room.group.worldToLocal(tmp2.copy(ray.ray.origin).add(ray.ray.direction)).sub(o), k = (-2.02 - o.z) / p.z, x = o.x + p.x * k, y = o.y + p.y * k; return k > 0 && x > 0.1 && x < 2.2 && y > 0.9 && y < 2.45 && (!hit || hit.distance > k - 0.12) }
 function pointAt(name) { if (pointAt.now === name) return; pointAt.now = name; cursor.classList.toggle('on', !!name); $('c-name').textContent = name && name !== 'The window' ? name : ''; $('c-name').className = name === 'The room' ? 'place' : '' }
-function showBook(i) { const b = READS[i]; $('b-title').textContent = b ? b.title || `Favourite ${i + 1}` : 'His favourite reads'; $('b-by').textContent = b ? b.author || 'Waiting for Kartik’s pick' : I.touch ? 'Pick one, or tap off the books to go back.' : 'Pick one off the shelf.'; $('b-why').textContent = b?.why || '' }
+function showBook(i) { const b = READS[i]; $('b-title').textContent = b ? b.title || `Favourite ${i + 1}` : 'My favourite reads'; $('b-by').textContent = b ? b.author || 'Waiting for Kartik’s pick' : I.touch ? 'Pick one, or tap off the books to go back.' : 'Pick one off the shelf.'; $('b-why').textContent = b?.why || '' }
 const EXPLORE = 4.2 // seconds the room has to itself before something outside pulls at it
 const C = {
   room: {
@@ -181,7 +181,7 @@ const C = {
       put(A); before = null; depth(0.08, 7000); outdoors(false); renderer.shadowMap.autoUpdate = true; room.hideWall(0); room.setWindow(0); room.lamp.set(0); room.screen.set(0); room.screen.calm(); room.screen.write(undefined, {}); snow.points.visible = true; snow.fall = -1.4; snow.box = 80; snow.hide = new THREE.Box3().setFromPoints([W(-2.5, 0, -2.1), W(2.7, 2.8, 3.5)]); youA.visible = false; youRoom.visible = true; if (city) city.group.visible = true;
       fig.suit = 0; fig.pose('sleep'); fig.look(0, 0); Object.assign(ch, { stage: 'dark', knocks: 0, flash: 0, base: 0, q: 0, last: 0, open: true, shot: 1, close: 0, out: 0, jx: 0, jy: 0, vx: 0, vy: 0 }); rec = { path: [], knocks: [] }; fresh = false; cam.up.copy(UP); this.frame(I.sx, I.sy); shoot(0, Infinity); score.mix('dark'); score.energy = 0; score.clock = true
       Object.assign(ch, { tau: 0, rate: 0, lookX: 0, lookY: 0, turnX: 0, turnY: 0, shelf: 0, book: -1, over: -1, lampOn: 1, lampK: 1, asks: 0 }); room.chair.position.z = CHAIR_Z; room.chair.rotation.y = 0; room.calmDown(); this.behind(1); youRoom.position.copy(spot); youRoom.glow.visible = false
-      inkU.uScratch.value = 0; if (jumped) say(LINES.dark, 6); else lineAt = T
+      inkU.uScratch.value = 0; if (jumped) say(LINES.dark)
     },
     /** Until he answers, the visitor is behind the glass of his screen: wherever they point, the light goes to that side of it. f: 1 at once. */
     behind(f) {
@@ -227,7 +227,7 @@ const C = {
     },
     /** What the knocks so far have done to him. */
     stirs() {
-      const s = ch; if (s.knocks === 1) { say('', 0); fig.pose('stir1') } else if (s.knocks === 2) fig.pose('stir2')
+      const s = ch; if (s.knocks === 1) { say('', true); fig.pose('stir1') } else if (s.knocks === 2) fig.pose('stir2')
       else if (s.stage === 'dark') { coach.count(3); coach.learn('knock'); s.stage = 'heard'; s.q = 0; fig.pose('listen'); fig.look(0, 0); score.mix('silence', 0.12) }
     },
     /** From his waking to the visitor's light coming out into the room. s.q: seconds of it, which run up to 1.6 times faster while they hold; only the knocks themselves keep the visitor's own time. */
@@ -237,15 +237,15 @@ const C = {
         if (s.knocks < 3 && s.t - s.last <= 9) return
         while (rec.knocks.length < 3) rec.knocks.push({ ...rec.knocks.at(-1), t: rec.knocks.at(-1).t + 0.55 }); s.open = false; let end = 0; const all = rec.knocks.slice(0, 6).map((k, i, a) => (end += i ? Math.max(0.2, k.t - a[i - 1].t) : 0)), k = Math.min(1, 2.4 / end); score.rhythm = all.map((t) => t * k); /* no two closer than his hand can knock */ if (s.knocks < 3) { s.knocks = 3; this.stirs() }
       }
-      if (s.stage === 'dark') { if (s.t > 0.8) { if (!s.knocks || s.t - s.last > 3) coach.ask('knock'); coach.count(s.knocks) } return } s.t3 ??= s.t; s.q += f // the words go with the first knock, the three rings say the rest; stop halfway and the words come back
+      if (s.stage === 'dark') { if (s.t > 0.8) { if (!s.knocks || s.t - s.last > 3) coach.ask('knock'); if (s.knocks || !teller.busy) coach.count(s.knocks) } return } s.t3 ??= s.t; s.q += f // the words go with the first knock, the three rings say the rest; stop halfway and the words come back
       if (s.stage === 'heard') { // bolt upright, a look behind him, then the screen
         const t = s.q; if (at(1)) score.click(); s.lampOnAt = ss(1, 1.25, t); fig.look(SHOULDER * (ss(0.7, 1.05, t) - ss(2, 2.9, t)), 0.02 - 0.06 * ss(2, 2.9, t)); if (at(3)) { fig.pose('rap') } s.close = ss(1.9, 3.8, t)
         if (t > 3.85 && !s.open) { s.stage = 'answer'; s.at2 = s.t; s.raps = [...score.rhythm]; s.hits = score.rhythm.map((r) => r + fig.rapHit) }
       } else if (s.stage === 'answer') {
         const t = s.t - s.at2; while (s.raps.length && t >= s.raps[0]) { s.raps.shift(); fig.rap() } while (s.hits.length && t >= s.hits[0]) { this.rapped(s.hits.length === 1 ? 1 : 0); s.hits.shift(); if (!s.hits.length) s.lastHit = s.t }
-        if (!s.hits.length && !s.told && s.t - s.lastHit > 0.3) { s.told = true; say(LINES.heard, 5) } if (!s.hits.length && s.t - s.lastHit > 1.05) { s.stage = 'type'; s.q = 0; fig.pose('lean'); fig.look(0, -0.12); score.mix('room', 2) }
+        if (!s.hits.length && !s.told && s.t - s.lastHit > 0.3) { s.told = true; say(LINES.heard) } if (!s.hits.length && s.t - s.lastHit > 1.05) { s.stage = 'type'; s.q = 0; fig.pose('lean'); fig.look(0, -0.12); score.mix('room', 2) }
       } else { // who's there? and out comes the light
-        const t = s.q, n = t < 1.35 ? room.screen.type(ASKS[0], clamp((t - 0.3) / 0.65)) : 0; if (n > (s.typed || 0)) { s.typed = n; score.key() } if (at(1.2)) fig.pose('sit'); if (at(1.35)) { room.screen.write(undefined, {}) } s.peek = ss(0.95, 1.85, t) * (1 - ss(2.35, 3.7, t)); s.core = ss(1.1, 1.8, t); if (at(2)) say(LINES.you, 2.4)
+        const t = s.q, n = t < 1.35 ? room.screen.type(ASKS[0], clamp((t - 0.3) / 0.65)) : 0; if (n > (s.typed || 0)) { s.typed = n; score.key() } if (at(1.2)) fig.pose('sit'); if (at(1.35)) { room.screen.write(undefined, {}) } s.peek = ss(0.95, 1.85, t) * (1 - ss(2.35, 3.7, t)); s.core = ss(1.1, 1.8, t); if (at(2)) say(LINES.you)
         if (at(1.95)) { score.whoosh(0.22); room.screen.ripple(youRoom.position.x, youRoom.position.y, 0.8, true); s.gate = youRoom.position.clone(); youRoom.position.z = G.z + 0.03; s.flash = 0.7 } s.out = ss(1.95, 2.5, t); const back = ss(1.7, 3.3, t); s.close = 1 - back; s.shot = 1 - back
         if (t > 3.7) { s.stage = 'window'; s.peek = 0; s.free = s.t; s.asks = 1; s.shot = s.close = 0; s.out = 1; score.step = 0 }
       }
@@ -286,9 +286,9 @@ const C = {
           s.rate = damp(s.rate, holding ? 1.15 : s.tau > LIFT ? 0.9 : 0.6, 3.5, dt); s.tau = Math.min(last, s.tau + s.rate * dt); s.stage = 'exit'
           if (holding) s.fast = (s.fast || 0) + dt; if (s.fast > 0.9 && s.tau > 0.9 && !s.hurried) { s.hurried = true; coach.learn('hold') } if (!s.hurried && s.tau < OPEN[0]) coach.ask('hurry')
         } else if (!s.tau) { // look around first; then the knock is heard again, from outside, and he turns to the window
-          const f = s.free0 = (s.free0 || 0) + dt, b = f - EXPLORE; if (f < EXPLORE) coach.ask('look'); else if (b > 4.4) coach.ask('window')
+          const f = s.free0 = (s.free0 || 0) + (s.free0 || !teller.busy ? dt : 0), /* the room is theirs once the line has been read */ b = f - EXPLORE; if (f < EXPLORE) coach.ask('look'); else if (b > 4.4) coach.ask('window')
           // Something out there draws the whole room to the window for two seconds: the ball rolls, the leaves lean, the light drifts, the snow outside lifts. What it is stays unseen until space. He looks at the hole on his screen, then at the sky.
-          s.pull = b > 0 ? ss(0, 0.5, b) * (1 - ss(2, 2.8, b)) : 0; if (b > 0 && !s.pulled) { s.pulled = true; score.whoosh(0.28); s.lookIn = s.t + 0.9; s.lookOut = s.t + 3.4; if (slim()) s.turnX = -0.4 /* on a phone the window is out of view, so the view turns with him */ } if (b > 1.1 && !s.asked2) { s.asked2 = true; say(LINES.window, 3.6) }
+          s.pull = b > 0 ? ss(0, 0.5, b) * (1 - ss(2, 2.8, b)) : 0; if (b > 0 && !s.pulled) { s.pulled = true; score.whoosh(0.28); s.lookIn = s.t + 0.9; s.lookOut = s.t + 3.4; if (slim()) s.turnX = -0.4 /* on a phone the window is out of view, so the view turns with him */ } if (b > 1.1 && !s.asked2) { s.asked2 = true; say(LINES.window) }
         }
         for (const l of LANDINGS) if (t0 < l && s.tau >= l) score.knock('soft', l < 2 ? 0.12 : 0.26); if (t0 < RISE && s.tau >= RISE) score.whoosh(0.1); if (t0 < OPEN[0] && s.tau >= OPEN[0]) score.whoosh(0.35); if (t0 < GLASS && s.tau >= GLASS) score.knock('glass', 0.25)
       }
@@ -328,7 +328,7 @@ const C = {
     enter({ carry, back }) {
       put(A); before = null; depth(0.5, 9000); outdoors(true); room.setWindow(1); room.lamp.set(1); youRoom.visible = false; youA.visible = true; city.group.visible = true; snow.points.visible = true; snow.fall = 0; snow.box = 90; fig.suit = 1; fig.pose('fly'); fig.look(0, 0); renderer.shadowMap.autoUpdate = false; score.parts.city = true; score.mix('city'); score.clock = true; inkU.uScratch.value = 1
       Object.assign(ch, { yaw: Math.PI / 2, pitch: 0.02, speed: 16, bank: 0, lift: false }); if (carry) P.copy(fig.root.position); else if (back) { P.copy(back.p); ch.yaw = back.yaw; ch.t = 12; ch.speed = 40; ch.been = true } else P.copy(W(1.15, 4, -30))
-      if (!back) say(LINES.city, 7); if (!carry) this.update(1e-4, true)
+      if (!back) say(LINES.city); if (!carry) this.update(1e-4, true)
     },
     update(dt, snap) {
       const s = ch, on = handOn(s); if (s.lift && I.y < -0.3 && !I.park) s.lift = false // steer down to change your mind
@@ -357,7 +357,7 @@ const C = {
   },
 
   climb: { // he goes on by himself all the way; holding only makes it quicker
-    enter({ v0 = 90 } = {}) { Object.assign(ch, { c: 0, q: 0, y0: P.y, v0, az: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); score.mix('climb'); say(LINES.climb, 6); ch.fall = snow.fall },
+    enter({ v0 = 90 } = {}) { Object.assign(ch, { c: 0, q: 0, y0: P.y, v0, az: Math.atan2(camera.position.x - P.x, camera.position.z - P.z) }); score.mix('climb'); say(LINES.climb); ch.fall = snow.fall },
     update(dt) {
       const s = ch; s.c = clamp(s.c + (0.075 + I.push * 0.06 - I.back * 0.12) * dt); if (s.c >= 1) s.q = clamp(s.q + (0.17 + I.push * 0.08) * dt)
       const c = s.c, y = s.y0 + s.v0 * 3.5 * (1 - Math.exp(-s.t / 3.5)) + 26000 * c ** 3.1 + 38000 * s.q + 60000 * s.q ** 2; /* the second half takes over at the speed the first ends with */ P.y = y; P.x += steer(I.x) * 8 * dt; depth(lerp(0.5, 2, ss(0.2, 0.5, c)), 200000); if (I.held > 1) coach.learn('hold'); if (c < 0.9) coach.ask('faster', { soon: true })
@@ -375,7 +375,7 @@ const C = {
 
   water: { // he stands still until the visitor makes time pass
     enter({ jumped }) {
-      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, auto: 0, pulse: 0, node: null, head: null, pend: 0, winding: false, rest: 0, spin: 0, quiet: 9, steady: 0, did: 0, ran: 0, still: 0, race: 0, orbit: 0, clock: 0, up: !I.hold && !I.push }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); campus?.reset(); for (const j of jobs) j.scene.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = true; $('date').classList.add('off'); say(LINES.water, 1.5); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
+      stageB('sea'); depth(0.25, 3000); score.parts.water = true; Object.assign(ch, { m: 0, v: 0, owed: 0, rise: 0, auto: 0, pulse: 0, node: null, head: null, pend: 0, winding: false, rest: 0, spin: 0, quiet: 9, steady: 0, did: 0, ran: 0, still: 0, race: 0, orbit: 0, clock: 0, up: !I.hold && !I.push }); fig.suit = 1; fig.look(0, 0.1); fig.walkPhase = 0; ocean.reset(); campus?.reset(); for (const j of jobs) j.scene.reset(); score.mix('water'); score.energy = 0; score.clock = false; $('date').hidden = true; $('date').classList.add('off'); say(LINES.water); if (!jumped) { veil.a = 1; veilTo(0, 0.7, 0.42) }
       doorway.enter({ to: 'space', leave: leaveYears, passing: true, low: true }); before = doorway.before; $('y-back').hidden = false
       this.update(1e-4, true)
     },
@@ -395,7 +395,7 @@ const C = {
       const m0 = s.m, top = fastest(s.m), held = clamp((s.up || s.t > 1.8 || I.wheel ? I.push : 0) - I.back + keys, -1, 1) * PACE * rate(s.m) * (1 - round), pull = s.owed * 2.5; s.v = clamp(damp(s.v, walking ? held + clamp(pull, -top, top) : 0, 10, dt), Math.max(-top, -0.4 - s.m * 2.4), Math.min(top, 1.6 + (MONTHS - s.m) * 4)); if (walking) s.m = clamp(s.m + s.v * ss(0.2, 1, s.t) * dt, 0, MONTHS)
       const went = s.m - m0; if (went * s.owed > 0) s.owed -= Math.sign(went) * Math.min(Math.abs(s.owed), (Math.abs(went) * Math.abs(pull)) / (Math.abs(pull) + Math.abs(held))); const fast = snap ? 0 : Math.abs(went) / dt; s.race = damp(s.race, ss(1.2, 7, fast), 3, dt)
       if (Math.floor(s.m) !== Math.floor(m0)) { if (T - (s.note || 0) > 0.15) { score.play(Math.floor(s.m), 0.13); s.note = T } if (Math.floor(s.m) % 12 === 5) score.knock('metal', 0.18) } this.tell(s, dt, fast, a, held)
-      if (s.m >= MONTHS && walking) { s.stage = 'now'; s.v = 0; say(LINES.now, 6); s.nowAt = s.t }
+      if (s.m >= MONTHS && walking) { s.stage = 'now'; s.v = 0; say(LINES.now); s.nowAt = s.t }
       if (s.stage === 'now') { s.rise = clamp(s.rise + (I.push * 0.2 + (s.t - s.nowAt > 4 ? 0.06 : 0) - I.back * 0.2) * dt); if (s.t - s.nowAt > 4 && s.rise < 0.4) coach.ask('faster', { soon: true }); if (s.rise > 0.02) { score.mix('climb'); $('date').hidden = true } if (s.rise > 0.5) { view.u.uVeil.value.setScalar(0.42 * (1 - ss(0.8, 1, s.rise))); veil.a = veil.to = ss(0.5, 0.8, s.rise) } }
       const z = -walkTo(s.m), up = s.rise ** 2 * 60, pace = snap ? 0 : (walkTo(s.m) - walkTo(m0)) / dt, speed = Math.abs(pace); P.set(0, up - DEPTH + fig.heights.walk, z); fig.root.position.copy(P); fig.root.scale.setScalar(1); fig.root.quaternion.identity()
       fig.walkSpeed = speed; fig.walkPhase += ((pace * dt) / strideLength(speed)) * TAU; fig.pose(s.rise > 0.03 ? 'float' : speed > 0.2 ? 'walk' : 'stand')
@@ -411,7 +411,7 @@ const C = {
       ocean.update(T, dt, { sun, day, you: youB.position, power: lamp * 0.8, far: lerp(70, 115, day), fog: lerp(0.004, 0.36, day), eye: camera.position, race: s.race, year: ((s.m - 4.7) / 12) * TAU })
       if (campus?.update(T, dt, { m: s.m, day, early: s.t < 0.3 || s.rise > 0, tall: slim(), renderer, splash: spray }) === 'caps') { score.whoosh(0.3); for (let i = 0; i < 4; i++) setTimeout(() => now === 'water' && score.play(i * 2 + 4, 0.16), 90 * i) }
       for (const j of jobs) j.scene.update(T, dt, { on: s.t > 0.3 && s.m >= j.from && s.m < j.to, day, tall: slim(), splash: spray })
-      score.energy = 0.5 * s.rise; score.riseRate = 0.1
+      score.energy = 0.5 * s.rise
       doorway.update(dt); doorway.carry(); cursor.classList.toggle('on', doorway.over); if (s.rise > 0.02 && !doorway.going) doorway.hide()
       if (s.rise >= 1) go('ship', { from: 'water' })
     },
@@ -421,7 +421,7 @@ const C = {
       s.still = fast > 0.3 || a || I.push > 0.1 ? 0 : s.still + dt; s.did = coach.showing('circle') ? s.did + Math.abs(a) : 0; s.ran = coach.showing('circle') && held && fast > 0.3 ? s.ran + dt : 0; if (I.held > 1) coach.learn('hold')
       if (s.did > TAU / 3 || s.ran > 1) { coach.learn('circle'); s.taught = true } if (s.stage !== 'now' && s.t > 1.2 && (coach.showing('circle') || !s.taught || s.still > 5)) coach.ask('circle')
       const d = $('date'), n = s.stage === 'now' ? 'Now' : Math.round(s.m); if (s.said !== n) { s.said = n; d.textContent = n === 'Now' ? n : monthName(n) } s.clock = fast > 0.3 ? 1.6 : s.clock - dt; d.classList.toggle('off', !(s.clock > 0) || s.stage === 'now'); if (s.rise <= 0.02) d.hidden = false
-      const j = s.t > 2.4 && s.stage !== 'now' ? JOBS.find((j) => s.m < j.to) : null, box = $('job'); box.classList.toggle('off', !j); if (!j || s.job === j) return
+      const j = s.t > 2.4 && s.stage !== 'now' && (s.job || !teller.busy) ? JOBS.find((j) => s.m < j.to) : null, box = $('job'); box.classList.toggle('off', !j); if (!j || s.job === j) return
       s.job = j; box.firstElementChild.hidden = !!j.slab; $('j-who').textContent = j.who || ''; $('j-when').textContent = j.when || ''; $('j-head').textContent = j.head
     },
     drop() { doorway.drop() },
@@ -436,7 +436,7 @@ const C = {
       else if (back && first) { const k = clamp((2 - camera.aspect) / 1.54); P.z += 1150 * k; ch.yaw = -0.076 * k } // the narrower the screen, the further back it takes to get it all in
       else if (back) { const d = back.group.position; P.copy(ship.group.localToWorld(tmp.set(d.x * 0.92, d.y * 0.3, d.z + (slim() ? 100 : 86)))); ch.yaw = ship.group.rotation.y; ch.pitch = 0; ch.speed = 0; ch.best = back } // out in front of that door, far enough back to see the next one
       else if (from === 'water') { const m = yearsWorld.mesh, d = V(); P.lerp(m.position, 0.12); d.copy(hole.centre).sub(P); ch.yaw = Math.atan2(-d.x, -d.z) } // well clear of the planet, on Earth's side of it: Earth below, the years on the right, the hole ahead
-      if (!seen.has('shipSeen')) { seen.add('shipSeen'); ch.first = true } if (first) { seen.add('grand'); say(LINES.ship, 7) } else if (rooms.size > 2 && !seen.has('told')) { seen.add('told'); say(LINES.leave, 7) }
+      if (!seen.has('shipSeen')) { seen.add('shipSeen'); ch.first = true } if (first) { seen.add('grand'); say(LINES.ship) } else if (rooms.size > 2 && !seen.has('told')) { seen.add('told'); say(LINES.leave) }
       if (arrive || from) { view.u.uVeil.value.setScalar(0); veil.a = 1; veilTo(0, 1.1, null) } this.update(1e-4, true)
     },
     tap() { ch.down = T },
@@ -494,7 +494,8 @@ const C = {
       }
       // The lesson is learned by flying, not by clicking. It stands back while they fly, and comes back small if they get stuck.
       if (I.hold && s.free && !s.to && !s.trip && (s.lock || s.on) && (s.flown = (s.flown || 0) + dt) > 1.1) coach.learn('glide'); if (s.to || (s.trip && !s.trip.flown)) coach.ask('faster', { soon: true }); else if (!s.trip && !(I.hold && I.held > 1.8)) coach.ask('space'); document.body.classList.toggle('cruise', !!s.to || (I.push > 0.6 && s.t > 4))
-      if (s.first && s.t > 45 && !coach.busy && !s.said2) { s.said2 = true; say(LINES.leave, 7) }
+      if (atShip() && !seen.has('built') && !teller.busy) { seen.add('built'); say(LINES.built) }
+      if (s.first && s.t > 45 && !coach.busy && !s.said2) { s.said2 = true; say(LINES.leave) }
       if (P.z < GATE - 6 && !s.trip && (Math.hypot(P.x, P.y - R0) < 170 || tmp.copy(hole.centre).sub(P).normalize().dot(fwd) > 0.9)) go('canyon', { carry: s.speed }) // from any side, as long as he is heading for it
     },
     /** The names over the places, and the card beside the open door. */
@@ -549,7 +550,7 @@ const C = {
 function lens({ scale = 1, circle = 0 } = {}) {
   if (lens.s === scale && lens.c === circle) return; lens.s = scale; lens.c = circle; const f = $('film'), r = $('rim'); document.body.style.background = scale === 1 && !circle ? '' : '#000'; f.style.transform = scale === 1 ? '' : `scale(${scale})`; f.style.clipPath = circle ? `circle(${circle / scale}px)` : ''; r.hidden = !circle; if (circle) r.style.width = r.style.height = circle * 2 + 'px'
 }
-const FILM = { THREE, A, B, fig, room, hole, canyon, ship, yearsWorld, earth, ocean, snow, dust, score, view, renderer, camera, cam, eye, I, P, V, W, WQ, UP, E, Q, tmp, tmp2, youRoom, youA, youB, rooms, GATE, R0, TAU, PATHS, CHAIR_Z, SAMPLE, LINES, coach, $, go, say, shoot, depth, put, seat, stageB, outdoors, veilTo, veil, steer, sizeHole, shipYou, slim, lens, inkU, clamp, lerp, ss, damp, get ch() { return ch }, get T() { return T }, get now() { return now }, get scene() { return scene }, get city() { return city }, get rec() { return rec }, set rec(v) { rec = v } }
+const FILM = { THREE, A, B, fig, room, hole, canyon, ship, yearsWorld, earth, ocean, snow, dust, score, view, renderer, camera, cam, eye, I, P, V, W, WQ, UP, E, Q, tmp, tmp2, youRoom, youA, youB, rooms, GATE, R0, TAU, PATHS, CHAIR_Z, SAMPLE, LINES, PAGE, teller, coach, $, go, say, shoot, depth, put, seat, stageB, outdoors, veilTo, veil, steer, sizeHole, shipYou, slim, lens, inkU, clamp, lerp, ss, damp, get ch() { return ch }, get T() { return T }, get now() { return now }, get scene() { return scene }, get city() { return city }, get rec() { return rec }, set rec(v) { rec = v } }
 Object.assign(C, makeEdge(FILM), makeHome(FILM))
 const drawHole = (r) => hole.draw(r, camera); drawHole.first = (r) => { sizeHole(); hole.prepare(r, camera) }
 
@@ -638,14 +639,21 @@ function closeSheets() { $('facts').hidden = $('end').hidden = true; paused = fa
 const openFacts = () => { $('facts').hidden = false; paused = true; if (score.ctx) score.master.gain.setTargetAtTime(0, score.ctx.currentTime, 0.2); $('f-close').focus() }
 $('facts-btn').onclick = $('e-facts').onclick = openFacts; $('f-close').onclick = () => { $('facts').hidden = true; paused = false; score.mute(score.muted) }
 $('again').onclick = () => { rooms.clear(); seen.clear(); coach.clear(); score.parts = { city: false, water: false, rooms: 0 }; jump('room') }
-$('pass').onclick = async () => { const b = $('pass'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Copied' } catch { b.textContent = location.href } }
-for (const [, p] of Object.entries(PROJECTS)) { const li = document.createElement('li'), s = document.createElement('small'), d = document.createElement('div'), n = document.createElement(p.link ? 'a' : 'b'); s.textContent = p.kind; n.textContent = p.name; if (p.link) { n.href = p.link; n.target = '_blank'; n.rel = 'noopener' } const b = document.createElement('b'); b.append(n); d.append(b, `. ${p.text}`); li.append(s, d); $('f-projects').append(li) }
+{ // the plain page: all its words are ours, from PAGE in story.js
+  const link = ([words, to]) => `<a href="${to}"${to.startsWith('mailto') ? '' : ' target="_blank" rel="noopener"'}>${words}</a>`, text = (t) => `<p>${t}</p>`, plus = '<i class="open" aria-hidden="true"></i>'
+  const row = ({ when, name, role, line, more = [], links = [] }) => { // one line, and the rest behind it if there is any
+    const top = (b) => `<span class="top-line">${b}${role ? ', ' + role : ''}</span><p>${line}</p>`, rest = more.map(text).join('') + (links.length ? `<p class="go">${links.map(link).join('')}</p>` : '')
+    return `<li><small>${when}</small><div>${rest ? `<details><summary>${top(`<b>${name}</b>`)}</summary><div class="more">${rest}</div></details>` : top(`<b>${name}</b>`)}</div></li>`
+  }
+  $('f-intro').innerHTML = PAGE.intro.map(text).join(''); for (const e of document.querySelectorAll('#facts .links')) e.innerHTML = PAGE.links.map(link).join('')
+  $('f-work').innerHTML = PAGE.work.map(row).join(''); $('f-projects').innerHTML = PAGE.projects.map(row).join('')
+}
 
 // ---------------------------------------------------------------- run
 let ready = false; const warm = new Warmer(renderer); let lit = false // false until the room's shaders are there: the first picture waits for them instead of holding up the page
 const wet = [true, true] // which feet were in the water a moment ago
 function step(dt) {
-  T += dt; ch.t += dt; tickInk(T); readInput(dt); C[now].update(dt); if (now === 'room' || now === 'home') C.room.live(dt); room.clock(T); coach.update(dt); fig.update(T, dt); if (scene === A && snow.points.visible) snow.update(dt, camera); score.update(dt)
+  T += dt; ch.t += dt; tickInk(T); readInput(dt); C[now].update(dt); if (now === 'room' || now === 'home') C.room.live(dt); room.clock(T); teller.update(dt, coach.big); coach.update(dt); fig.update(T, dt); if (scene === A && snow.points.visible) snow.update(dt, camera); score.update(dt)
   if (now === 'water') { ocean.wade(renderer, dt, fig); fig.feet().forEach((f, i) => { if (f.down && wet[i] === false && ch.rise < 0.02) score.splash(clamp(0.18 + fig.walkSpeed * 0.05, 0, 0.45)); wet[i] = f.down }) }
   veil.a = damp(veil.a, veil.to, veil.k, dt); view.u.uVeilA.value = veil.a > 0.995 ? 1 : veil.a < 0.004 ? 0 : veil.a
 }
