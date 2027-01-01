@@ -407,7 +407,7 @@ export function makeRoom({ reads = [] } = {}) {
 
   // ---------- things that answer when you touch them ----------
   const item = (m, name, kind) => { Object.assign(m.userData, { kind, name }); m.castShadow = m.receiveShadow = true; knockables.push(m); group.add(m); return m }
-  const football = item(new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 12), footballMaterial()), 'ball', 'soft'), BALL_HOME = [1.52, BALL_R, -1.36]
+  const football = item(new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 12), footballMaterial()), 'ball', 'soft'), BALL_HOME = [0.64, BALL_R, -1.28]
   quickRaycast(football)
   const books = reads.map((b, i) => {
     const cover = coverTexture(b, i), m = item(new THREE.Mesh(rbox(0.165, 0.235, 0.026, 0.003), inkMaterial({ tone: i % 2 ? 0.9 : 0.25 })), 'book', 'paper'), front = new THREE.Mesh(new THREE.PlaneGeometry(0.163, 0.233), inkMaterial({ tone: 1, map: cover, emissiveMap: cover })); front.position.z = 0.0136; front.receiveShadow = true; front.raycast = () => {}; m.add(front)
@@ -474,7 +474,7 @@ export function makeRoom({ reads = [] } = {}) {
   const lapGlass = show2(new THREE.Mesh(new THREE.PlaneGeometry(lap.w - 0.012, lap.h - 0.014), new THREE.MeshBasicMaterial({ map: lapTex, color: 0 })), 'laptop'); lapGlass.position.set(...onLid(0, lap.h / 2 + 0.002, 0.0002)); lapGlass.quaternion.copy(lidQ)
   drawHole(lapPen, 0, 0, 640, 400); lapPen.fillStyle = '#b9bcbf'; lapPen.fillRect(0, 0, 640, 13); lapPen.fillStyle = '#2a2c2e'; lapPen.fillRect(0, 13, 640, 20); lapTex.needsUpdate = true
   // The same picture seen from inside the monitor. Invisible until ghost(k), but it can be knocked on while the wall is hidden.
-  const ghost = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), live(new THREE.MeshBasicMaterial({ map: tex, color: 0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.BackSide }), true)), 'screen'); ghost.position.set(S.x, S.y, S.z + 0.002); ghost.renderOrder = 4
+  const ghost = show2(new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), live(new THREE.MeshBasicMaterial({ map: tex, color: 0, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false, side: THREE.BackSide }), true)), 'screen'); ghost.position.set(S.x, S.y, S.z + 0.002); ghost.renderOrder = 4
   const spill = new THREE.SpotLight(0xf3f6fa, 0, 14, 1.32, 1, 1.5); spill.position.set(S.x, S.y - 0.05, S.z + 0.03); spill.target.position.set(S.x, S.y - 0.17, 0); spill.name = 'screen light'; group.add(spill, spill.target)
   const FONT = 'ui-monospace, Menlo, Consolas, monospace', clear = () => { pen.setTransform(1, 0, 0, 1, 0, 0); pen.fillStyle = '#0c0d0e'; pen.fillRect(0, 0, SW, SH) }
   // His usual screen: file list, code, a side panel and a terminal on the left two thirds, the black hole on the right.
@@ -519,16 +519,17 @@ export function makeRoom({ reads = [] } = {}) {
   // ---------- life ----------
   const ball = { p: V(BALL_HOME), v: V([0, 0, 0]), r: BALL_R, held: null }, axis = V([0, 0, 0]), dq = new THREE.Quaternion(), was = V([0, 0, 0]), off = new THREE.Vector3(), lean = { x: 0, z: 0, vx: 0, vz: 0, shiver: 0 }, face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), show3 = new THREE.Quaternion(), spot3 = new THREE.Vector3(); let seenLight = false, wind = 0
   /** Moves the ball, the plant and the books. you: the light, in room coordinates. feet: where his feet are, so he can kick the ball. Returns what made a noise. */
-  function life(dt, t, you, { feet = [], book = -1, open: opened = -1, eye = null } = {}) {
+  function life(dt, t, you, { feet = [], book = -1, open: opened = -1, eye = null, pull = 0 } = {}) {
     const noise = {}; dt = Math.min(dt, 0.05)
     // plant
     off.set(you.x - pot[0], you.y - 0.6, you.z - pot[2]); const near = ss(0.75, 0.2, off.length()), sp = seenLight ? Math.min(6, was.distanceTo(you) / Math.max(dt, 1e-3)) : 0, rx = seenLight ? (you.x - was.x) / Math.max(dt, 1e-3) : 0, rz = seenLight ? (you.z - was.z) / Math.max(dt, 1e-3) : 0; was.copy(you); seenLight = true
     lean.vx += (clamp(rx, -5, 5) * near * 2.4 - lean.x * 46 - lean.vx * 4.2) * dt; lean.vz += (clamp(rz, -5, 5) * near * 2.4 - lean.z * 46 - lean.vz * 4.2) * dt; lean.x += lean.vx * dt; lean.z += lean.vz * dt
+    if (pull > 0) { lean.vx += pull * 9 * dt; lean.vz -= pull * 6 * dt; lean.shiver = Math.max(lean.shiver, pull * 0.45); if (!ball.held) { const px = 1.2 - ball.p.x, pz = -1.62 - ball.p.z, l = Math.hypot(px, pz); if (l > 0.12) { ball.v.x += (px / l) * pull * 1.5 * dt; ball.v.z += (pz / l) * pull * 1.5 * dt } } } // something outside draws everything to the window
     const stir = near * Math.min(1, sp / 1.6); if (stir > 0.3 && lean.shiver < 0.25) noise.rustle = stir; lean.shiver = Math.max(lean.shiver * Math.exp(-dt * 1.9), stir); wind += dt * (1.1 + lean.shiver * 17)
     sway.value.set(clamp(lean.x, -0.35, 0.35) + Math.sin(t * 0.7) * 0.012, clamp(lean.z, -0.35, 0.35) + Math.sin(t * 0.53 + 2) * 0.01, 0.012 + lean.shiver * 0.055, wind)
     // ball
     const b = ball, hit = (nx, nz, deep, vx = 0, vz = 0, bounce = 0.55) => { b.p.x += nx * deep; b.p.z += nz * deep; const k = (b.v.x - vx) * nx + (b.v.z - vz) * nz; if (k < 0) { b.v.x -= k * nx * (1 + bounce); b.v.z -= k * nz * (1 + bounce); if (k < -0.25) noise.bump = Math.max(noise.bump || 0, clamp(-k / 4)); return true } }
-    const old = off.copy(b.p).clone(); if (b.held) { b.v.x = (b.held.x - b.p.x) * 14; b.v.z = (b.held.z - b.p.z) * 14; b.v.y = (b.held.y - b.p.y) * 14; if (b.v.length() > 7) b.v.setLength(7) } else { b.v.y -= 9.8 * dt; const drag = Math.exp(-dt * (b.p.y < b.r + 0.004 ? 0.75 : 0.1)); b.v.x *= drag; b.v.z *= drag; if (b.p.y < b.r + 0.004 && Math.hypot(b.v.x, b.v.z) < 0.03) b.v.x = b.v.z = 0 }
+    const old = off.copy(b.p).clone(); if (b.held) { b.v.x = (b.held.x - b.p.x) * 14; b.v.z = (b.held.z - b.p.z) * 14; b.v.y = (b.held.y - b.p.y) * 14; if (b.v.length() > 7) b.v.setLength(7) } else { b.v.y -= 9.8 * dt; const drag = Math.exp(-dt * (b.p.y < b.r + 0.004 ? 0.75 : 0.1)); b.v.x *= drag; b.v.z *= drag; if (b.p.y < b.r + 0.004 && !pull && Math.hypot(b.v.x, b.v.z) < 0.03) b.v.x = b.v.z = 0 }
     b.p.addScaledVector(b.v, dt); if (b.p.y < b.r) { b.p.y = b.r; if (b.v.y < -0.5) { noise.bump = Math.max(noise.bump || 0, clamp(-b.v.y / 5)); b.v.y *= -0.58 } else b.v.y = 0 }
     if (b.p.x < X0 + b.r) hit(1, 0, X0 + b.r - b.p.x); if (b.p.x > X1 - b.r) hit(-1, 0, b.p.x - X1 + b.r); if (b.p.z < Z0 + b.r) hit(0, 1, Z0 + b.r - b.p.z); if (b.p.z > Z1 - b.r) hit(0, -1, b.p.z - Z1 + b.r); if (b.p.y > H - b.r) { b.p.y = H - b.r; b.v.y = -Math.abs(b.v.y) * 0.5 }
     const round = (x, z, r, vx, vz) => { const dx = b.p.x - x, dz = b.p.z - z, d = Math.hypot(dx, dz) || 1e-4; return d < r + b.r && hit(dx / d, dz / d, r + b.r - d, vx, vz) }

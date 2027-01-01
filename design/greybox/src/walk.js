@@ -21,8 +21,8 @@ function glide(...k) {
 }
 
 // ---------- when ----------
-/** Where he can wait if the visitor lets go: in the chair, after the step that surprised him, at the glass. */
-export const RESTS = [0, 2.3, 4.95], END = 7.5
+/** Where he can wait if the visitor lets go: in the chair, and at the glass. */
+export const RESTS = [0, 4.95], END = 7.5
 /** He pushes the chair back; his hand meets the glass; the window slides; his toes leave the floor; the suit grows; he lies flat and flies. */
 export const RISE = 0.72, GLASS = 4.5, OPEN = [5.0, 5.55], LIFT = 6.0, SUIT = [5.75, 6.95], FLY = 6.62
 
