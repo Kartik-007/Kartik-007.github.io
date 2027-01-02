@@ -108,7 +108,7 @@ export class Score {
   /** He falls; `left`: seconds until the circle closes. Ask every frame. */
   land(left) { if (this.ctx) this.music.land(left) }
   /** The ending's music, t seconds after the black. Ask every frame. */
-  cue(t) { if (this.ctx) this.music.cue(t, t < 19) }
+  cue(t) { if (this.ctx) this.music.cue(t, t < 17) }
   /** Kept for the old score's callers: the chords now live in the music itself. */
   setChord() {}
   env(to, t, peak, attack, decay) { const v = this.ctx.createGain(); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(peak, t + attack); v.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay); v.connect(to); return v }
@@ -141,7 +141,7 @@ export class Score {
   whoosh(a = 0.5) { if (!this.ctx) return; const t = this.ctx.currentTime, v = this.env(this.dry, t, a, 0.35, 1.3); v.connect(this.send); this.hiss('bandpass', 500, 0.6, v, t, 1.8) }
   key() { const n = [57, 60, 62, 64, 67, 69, 72, 74, 76]; if (this.ctx) { const v = this.ctx.createGain(); v.gain.value = 0.55; v.connect(this.dry); v.connect(this.send); this.pluck(n[Math.random() * n.length | 0] + 12, this.ctx.currentTime, 0.12, v) } }
   /** The chord the whole film has been leaning towards: the last part of the ending. */
-  resolve() { if (!this.ctx) return; this.mix('off', 0.3); this.ended = true; this.music.cue(15, false) }
+  resolve() { if (!this.ctx) return; this.mix('off', 0.3); this.ended = true; this.music.cue(13.2, false) }
   quiet(slow = 2) { if (this.ctx) { this.mix('off', slow); this.music.drop(slow) } }
   /** Somewhere else on the map. */
   reset() { this.ended = false; this.now = null; if (this.ctx) this.music.leave() }

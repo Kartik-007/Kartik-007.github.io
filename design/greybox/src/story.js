@@ -13,13 +13,13 @@ export const LESSONS = {
   knock: { skill: 'knock', always: true, must: true, secs: 1e9, icon: 'click', say: 'Click to knock', touch: { say: 'Tap to knock' } },
   look: { always: true, secs: 3.4, icon: 'move', say: 'Look around. Touch things.', touch: { icon: 'click' } },
   window: { always: true, icon: 'click', say: 'When you’re done, click the window', touch: { say: 'When you’re done, tap the window' } },
-  hurry: { skill: 'hold', always: true, secs: 6.5, icon: 'hold', say: 'Press and hold to speed up', sub: 'Only if you want to. I’ll get there either way.' }, // every time he sets off for the window, known or not
-  faster: { skill: 'hold', icon: 'hold', say: 'Hold to speed up, if you like' },
-  circle: { skill: 'circle', always: true, must: true, wait: 0.6, secs: 1e9, ring: true, icon: 'circle', say: 'Circle your cursor<br>to make time pass', sub: 'One turn is a year. Or press and hold.', touch: { say: 'Circle your finger<br>to make time pass' } }, // the years: he stands still until they do
-  steer: { skill: 'steer', always: true, secs: 7, icon: 'move', say: 'Move your mouse to steer', touch: { say: 'Drag to steer' } },
-  fly: { skill: 'hold', always: true, secs: 7, icon: 'hold', say: 'Press and hold to fly' },
-  up: { always: true, secs: 7, icon: 'hold', say: 'Ready for space? Point up and hold', sub: 'Or stay and look around as long as you like.' },
-  space: { skill: 'glide', back: 3, icon: 'hold', say: 'Point at a place and hold to fly there', sub: 'In a hurry? Click its name and I’ll take you.', touch: { sub: 'In a hurry? Tap its name and I’ll take you.' } }, // learned by flying there, not by clicking
+  hurry: { skill: 'hold', always: true, secs: 6.5, icon: 'hold', say: 'Press and hold to speed up', sub: 'Only if you want to. I’ll get there either way.', touch: { say: 'Keep touching to speed up' } }, // every time he sets off for the window, known or not
+  faster: { skill: 'hold', icon: 'hold', say: 'Hold to speed up, if you like', touch: { say: 'Keep touching to speed up, if you like' } },
+  circle: { skill: 'circle', always: true, must: true, wait: 0.6, secs: 1e9, ring: true, icon: 'circle', say: 'Circle your cursor<br>to make time pass', sub: 'One turn is a year. Or press and hold.', touch: { say: 'Circle your finger<br>to make time pass', sub: 'One turn is a year. Or just keep touching.' } }, // the years: he stands still until they do
+  steer: { skill: 'steer', always: true, secs: 7, icon: 'move', say: 'Move your mouse to steer', touch: { say: 'Slide your thumb to steer' } },
+  fly: { skill: 'hold', always: true, secs: 7, icon: 'hold', say: 'Press and hold to fly', touch: { say: 'Keep touching to fly' } },
+  up: { always: true, secs: 7, icon: 'hold', say: 'Ready for space? Point up and hold', sub: 'Or stay and look around as long as you like.', touch: { say: 'Ready for space? Slide your thumb up' } },
+  space: { skill: 'glide', back: 3, icon: 'hold', say: 'Point at a place and hold to fly there', sub: 'In a hurry? Click its name and I’ll take you.', touch: { say: 'Touch a place and stay on it to fly there', sub: 'In a hurry? Tap its name and I’ll take you.' } }, // learned by flying there, not by clicking
   tell: { skill: 'tell', secs: 7, icon: 'click', say: 'Point at an agent and click', sub: 'Then click another one.', touch: { say: 'Tap an agent', sub: 'Then tap another one.' } },
   crates: { skill: 'crates', icon: 'move', say: 'Point your light at a crate', touch: { icon: 'click', say: 'Tap a crate' } },
   light: { skill: 'light', icon: 'move', say: 'Move your light around', touch: { say: 'Drag your light around' } },

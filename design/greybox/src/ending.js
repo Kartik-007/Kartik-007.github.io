@@ -3,7 +3,7 @@
 const TAU = Math.PI * 2, cl = (v) => Math.max(0, Math.min(1, v)), ss = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v) }, mix = (a, b, k) => a + (b - a) * k, rnd = (i) => { const s = Math.sin(i * 127.1) * 43758.5453; return s - Math.floor(s) }
 const MAIL = 'kartik.mehra919@gmail.com', WARM = '#ffb066'
 // Seconds from the black. A to B the first sentence, B to ROUND the second, then the circle shuts to a dot, three knocks, and the last two lines.
-export const BEATS = (() => { const A = 0.8, HALF = 3.1, B = A + HALF, ROUND = B + HALF, SHUT = ROUND + 1.3, DOT = SHUT + 0.7, KN = [DOT + 0.7, DOT + 1.6, DOT + 2.5], SAY = KN[2] + 1.8, GO = SAY + 1.8, OFF = GO + 2.9; return { A, HALF, B, ROUND, SHUT, DOT, KN, SAY, GO, OFF, CARD: OFF + 0.5 } })()
+export const BEATS = (() => { const A = 0.8, HALF = 2.7, B = A + HALF, ROUND = B + HALF, SHUT = ROUND + 0.7, DOT = SHUT + 0.4, KN = [DOT + 0.6, DOT + 1.5, DOT + 2.4], SAY = KN[2] + 1.8, GO = SAY + 1.8, OFF = GO + 2.9; return { A, HALF, B, ROUND, SHUT, DOT, KN, SAY, GO, OFF, CARD: OFF + 0.5 } })()
 const CSS = `#end { background: #000; overflow: hidden; cursor: default; --d: 180px } #end canvas { position: absolute; inset: 0; width: 100%; height: 100% }
 #end .e-say { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(66vw, 13em); margin: 0; text-align: center; font-size: clamp(23px, min(3vw, 5.2vh), 60px); font-weight: 500; line-height: 1.28; letter-spacing: -.01em; text-wrap: balance; opacity: 0 }
 #e-a { margin-top: -1.9em !important } #e-b { margin-top: 1.9em !important } #e-c, #e-d { width: min(86vw, 22em) !important } #e-c { margin-top: -1em !important } #e-d { margin-top: 1em !important }
@@ -33,7 +33,7 @@ export function makeEnding(root, lines, links) {
       let f = 0; KN.forEach((k, i) => { const q = t - k; if (q > 0) f = Math.max(f, 0.7 * Math.min(1, q / 0.03) * Math.exp(-q * (i < 2 ? 3.4 : 2))) }); const big = Math.hypot(W, H) * 0.5; glow(cx, cy, 26 + 30 * f, Math.max(0.5 * (1 - ss(KN[2] + 0.1, KN[2] + 1.4, t)), Math.min(1, f * 1.6))); if (f > 0.004) { glow(cx, cy, big * (0.35 + 0.65 * f), 0.5 * f); glow(cx, cy, big * 0.22 * (0.5 + f), 0.7 * f) }
     }
     if (on > 0) { const b = (t - CARD) % 9, a = t * 0.35; for (let i = 0; i < 4; i++) pen(cx, cy, R1 * (1 + (i - 1.5) * 0.022), a + i * 1.7, a + i * 1.7 + TAU * 0.93, 1.6 + rnd(i) * 2, WARM, on * (0.5 + 0.4 * rnd(i + 5)), i * 2); const f = Math.max(...[1, 1.9, 2.8].map((k) => (b > k ? 0.7 * Math.exp(-(b - k) * 3) : 0))); if (f > 0.01) glow(cx, cy, R1 * 2.6, 0.34 * f * on) }
-    const gone = 1 - ss(ROUND + 0.7, SHUT, t), off = 1 - ss(OFF - 0.7, OFF, t); set(says[0], ss(A + 0.3, A + 1.2, t) * gone); set(says[1], ss(B + 0.3, B + 1.2, t) * gone); set(says[2], ss(SAY, SAY + 0.8, t) * off); set(says[3], ss(GO, GO + 0.7, t) * off); set(card, on); if (card.hidden !== !(on > 0)) card.hidden = !(on > 0)
+    const gone = 1 - ss(ROUND + 0.1, SHUT, t), off = 1 - ss(OFF - 0.7, OFF, t); set(says[0], ss(A + 0.3, A + 1.2, t) * gone); set(says[1], ss(B + 0.3, B + 1.2, t) * gone); set(says[2], ss(SAY, SAY + 0.8, t) * off); set(says[3], ss(GO, GO + 0.7, t) * off); set(card, on); if (card.hidden !== !(on > 0)) card.hidden = !(on > 0)
   }
   return {
     draw, get done() { return !card.hidden },

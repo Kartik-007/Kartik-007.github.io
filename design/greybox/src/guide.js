@@ -5,7 +5,7 @@ import { arrow as drawn, icon } from './brush.js'
 
 const v = new THREE.Vector3(), touch = matchMedia('(pointer: coarse)').matches
 /** The mouse or finger to draw beside words that say what to do. */
-const doing = (kind) => (kind === 'Click' || kind === 'Tap' ? icon('click', kind === 'Tap') : / hold$/.test(kind) ? icon('hold', touch) : '')
+const doing = (kind) => (kind === 'Click' || kind === 'Tap' ? icon('click', kind === 'Tap') : /( hold|Slide up)$/.test(kind) ? icon('hold', touch) : '')
 /**
  * One sign for each place. On screen it sits over the place; off screen it waits at the nearest edge with an arrow. Always clickable. onPick(id, down): down when it is pressed, then again without it for the click.
  * put({ pos, on, k, sure }): k from 0 to 1 fills the line under the name while you head there; sure: this is the one, so it stays bright.
@@ -21,7 +21,7 @@ export function makeSigns(root, onPick) {
     put(id, name, kind, pos, camera, { on = true, k = 0, sure = k > 0, edge = true, middle = true, clear = null } = {}) {
       const s = all.get(id) || make(id, name, kind); if (s.kind !== kind) { s.kind = s.words.data = kind; s.words.previousSibling?.remove(); const how = doing(kind); if (how) s.words.before(document.createRange().createContextualFragment(how)); s.w = 0 } if (!s.w && on) { s.w = s.e.offsetWidth; s.h = s.e.offsetHeight }
       v.copy(pos).applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -0.1; let x = v.x * camera.projectionMatrix.elements[0], y = v.y * camera.projectionMatrix.elements[5]; const w = Math.max(0.1, Math.abs(v.z)); x /= w; y /= w
-      const W = innerWidth, H = innerHeight, mx = 1 - (s.w / 2 + 26) / (W / 2), top = 1 - 168 / H, low = 1 - (W < 720 ? 330 : 240) / H, out = behind || Math.abs(x) > mx || y > top || y < -low
+      const W = innerWidth, H = innerHeight, mx = 1 - (s.w / 2 + 26) / (W / 2), top = 1 - (W < 720 ? 120 : 168) / H, low = 1 - (W < 720 ? 330 : 240) / H, out = behind || Math.abs(x) > mx || y > top || y < -low
       if (behind) { const l = Math.hypot(x, y) || 1; x = (x / l) * 9; y = (y / l) * 9 }
       const show = on && (out ? edge : middle); if (s.shown !== show) { s.shown = show; s.e.classList.toggle('show', show) } if (!show) return
       let turn = 0; if (out) { const q = Math.max(Math.abs(x) / mx, y > 0 ? y / top : -y / low, 1e-3); turn = Math.atan2(-y * H, x * W); x /= q; y /= q; if (W > 720 && y < -low + 0.02 && Math.abs(x) < 0.45) x = x < -0.05 ? -0.45 : 0.45 }

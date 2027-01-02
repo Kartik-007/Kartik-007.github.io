@@ -109,10 +109,11 @@ def notes():  # single felt notes for the visitor to play, a second and a half e
     for k, m in enumerate(ms): piano(st, k * 1.8 + 0.01, m, 44 - (m > 70) * 3, 0.9, 0.9, 0.0, 2600, 0.16, False)
     return st.dry
 
-# The ending. Time 0 is the frame the screen goes black. Beats count from 0.7 s, so that the three knocks (9.7, 10.6, 11.5 s) fall on beats 10, 11 and 12.
-T0 = 0.7; at = lambda q: T0 + q * B
+# The ending. Time 0 is the frame the screen goes black. Beats count from 0.7 s. The circle closes two beats sooner than it was first written, so everything from there on (SOON) plays two beats before its number:
+# the three knocks are written on beats 10, 11 and 12 and fall at 7.9, 8.8 and 9.7 s.
+T0 = 0.7; SOON = [0]; at = lambda q: T0 + (q - SOON[0]) * B
 def ending():
-    st = Stage(52, False); P = lambda q, m, v, h, **k: piano(st, at(q), m, v + rv(1.5), h * B, k.get('dry', 1.5), k.get('wet', 0.6), k.get('tone', 2500), k.get('rel', 0.3))
+    SOON[0] = 0; st = Stage(50.2, False); P = lambda q, m, v, h, **k: piano(st, at(q), m, v + rv(1.5), h * B, k.get('dry', 1.5), k.get('wet', 0.6), k.get('tone', 2500), k.get('rel', 0.3))
     O = lambda q, m, h, l, p=0, a=0.5, sw=None: long(st, 'organQ', at(q), m, h * B, l, 1, a, 0.4, p, 1, 0.35, 0.8, swell=sw)
     S = lambda g, q, m, h, l, p=0, v=1, a=0.5, sw=None, **k: long(st, g, at(q), m, h * B, l, v, a, k.get('rel', 0.45), p, 1, 0.42, 0.7, swell=sw, skip=k.get('skip', 0.5 if g == 'violin' else 0), alt=k.get('alt', 0), tone=k.get('tone'))
     def run(q, five, w, v, shape=lambda k: 0, n=9, slow=0, octave=0, tone=2500):
@@ -123,8 +124,9 @@ def ending():
     # the light comes to the other side: "You only knocked because I went"
     O(3, 46, 3.1, -11, -0.2); O(3, 53, 3.1, -11, 0.3); O(3, 62, 3.1, -12, 0); long(st, 'pedalQ', at(3), 46, 3 * B, -13, 1, 0.5, 0.4, 0, 0.6, 0.5, 0.5); run(3, BARS[2][1], WAVE2, 35); P(3, 34, 31, 3.1); P(4.0, 69, 36, 2); P(5.0, 69, 33, 1.6)
     # the circle closes: the run slows and thins
-    O(6, 43, 3.0, -14, -0.2); O(6, 58, 3.2, -14, 0.2); long(st, 'pedalQ', at(6), 43, 3 * B, -14, 1, 0.5, 0.5, 0, 0.6, 0.5, 0.5); P(6, 43, 29, 4)
-    for k, (q, m, v) in enumerate([(6.34, 50, 27), (6.68, 57, 28), (7.04, 58, 29), (7.42, 62, 28), (7.9, 69, 27), (8.5, 62, 20)]): P(q, m, v, 9.2 - q, rel=0.7)
+    O(6, 43, 1.5, -14, -0.2); O(6, 58, 1.6, -14, 0.2); long(st, 'pedalQ', at(6), 43, 1.5 * B, -14, 1, 0.5, 0.5, 0, 0.6, 0.5, 0.5); P(6, 43, 29, 2)
+    for k, (q, m, v) in enumerate([(6.34, 50, 27), (6.68, 58, 28), (7.04, 62, 27), (7.45, 69, 25)]): P(q, m, v, 8 - q, rel=0.7)
+    SOON[0] = 2
     # the knocks: only the breath of the organ on an open fifth, waiting
     O(8.9, 48, 4.9, -13, -0.2, 1.2, [(0, 0), (0.3, -3), (1, 2)]); O(9.0, 55, 4.9, -13, 0.25, 1.3, [(0, 0), (0.3, -3), (1, 2)])
     # it gathers out of the last of them

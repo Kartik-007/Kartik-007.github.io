@@ -57,10 +57,44 @@ function fit() { // drawn at the screen's own sharpness; line and dot sizes foll
   view.setSize(w, h, own, w * pen | 0); doors.setSize(w * pen | 0, h * pen | 0); hole.setSize(w, h, own); camera.aspect = w / h; camera.updateProjectionMatrix()
 }
 addEventListener('resize', fit); fit()
+/**
+ * Where the ship and the years stand. On a wide screen: left and right of the black hole. A phone held upright would cut both off, so there they stand in the empty sky above it, still far apart in depth,
+ * the years twice as far off as the ship. Worked out from the picture on arrival: [across, up, how far], where -1 to 1 is the whole picture. The narrower the screen, the further off.
+ */
+let openFar = 900 // how far from the middle of open space he may stray
+function arrange() {
+  const a = camera.aspect, tall = a < 0.8, put = ([x, y, far], to) => { const d = (far * 0.55) / a, h = 0.658 * d; return to.set(x * h * a, 48 + y * h - 0.055 * d, 327 - d - 0.055 * y * h).add(HUB) }
+  if (tall) { put([-0.38, 0.64, 760], SHIP); put([0.46, 0.67, 1480], yearsWorld.mesh.position) } else { SHIP.set(-196, 6, -70).add(HUB); yearsWorld.mesh.position.set(620, 40, -700).add(HUB) }
+  openFar = tall ? Math.max(900, yearsWorld.mesh.position.distanceTo(OPEN_SPACE) + 300) : 900; ship.group.position.copy(SHIP); ship.group.updateMatrixWorld(true); yearsWorld.mesh.updateMatrixWorld(true); yearsWorld.face(START.clone().sub(yearsWorld.mesh.position))
+}
 
 // ---------------------------------------------------------------- what the visitor does
 const I = { x: 0, y: 0, hold: false, push: 0, back: 0, wheel: 0, moved: 0, keys: {}, sx: 0, sy: 0, park: false, held: 0, touch: matchMedia('(pointer: coarse)').matches }
-const aim = (e) => { I.x = (e.clientX / innerWidth) * 2 - 1; I.y = 1 - (e.clientY / innerHeight) * 2; I.moved = 0.25; I.byKey = false }
+/** A finger covers what it points at, so once it slides the light rises to just above it. A tap stays exactly where it lands. */
+const LIFT_UP = 58, finger = { x: 0, y: 0, far: 0 }
+/**
+ * Flying with a thumb. Wherever it lands is the middle of the stick, and a slide of STICK pixels from there is as far as it goes, in any direction, so nobody has to reach across the screen.
+ * Every bit of a slide counts from where the thumb is now: turning back works at once. A thumb that lands on a place points at it, and may follow it across the picture; once it leaves it, it steers.
+ * Earth fills the lower part of the view, where a thumb likes to rest, so resting there doesn't count as pointing. A tap on it, or its name, does.
+ */
+const STICK = 78, SLIP = 16, flies = () => now === 'city' || now === 'climb' || now === 'ship' || now === 'canyon'
+/** Where a place or a door is on the screen, in pixels, or null. */
+const whereIs = (w) => { if (!w) return null; const q = tmp.copy(w.group ? w.at || w.group.position : w.mesh ? w.mesh.position : w.id === 'ship' ? SHIP : hole.centre).project(camera); return q.z > 1 ? null : [((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight] }
+const aimed = () => { const w = pointed(); return w?.id === 'city' ? null : w }
+const thumb = (e) => {
+  const at = [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2]; I.moved = 0.25; I.byKey = false
+  if (e.type === 'pointerdown') { [I.x, I.y] = finger.tap = at; finger.place = now === 'ship' ? aimed() : null; finger.on = now === 'ship' && (!!finger.place || !!e.target.closest?.('#labels')); if (!finger.on) I.x = I.y = 0; Object.assign(finger, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, far: 0, away: 0, stick: true }); return }
+  if (!finger.stick) { Object.assign(finger, { lx: e.clientX, ly: e.clientY, far: 99, on: false, stick: true }); I.x = I.y = 0; return } // it was already down when the flying began
+  finger.far = Math.max(finger.far, Math.hypot(e.clientX - finger.x, e.clientY - finger.y)); if (finger.on) { [I.x, I.y] = at; const w = now === 'ship' ? aimed() : null; const mx = e.clientX - finger.lx, my = e.clientY - finger.ly; finger.lx = e.clientX; finger.ly = e.clientY
+    if (w && (w === finger.place || w.group)) { finger.place = w; finger.away = 0 } /* still on it, or on a door, now that the ship is near */ else { const q = whereIs(finger.place), dx = q ? q[0] - e.clientX : 0, dy = q ? q[1] - e.clientY : 0; finger.away += Math.hypot(mx, my) - Math.max(0, (mx * dx + my * dy) / (Math.hypot(dx, dy) || 1)) } /* it has moved on and the thumb comes after it: only going elsewhere counts */
+    if (finger.away > SLIP * 2.5) finger.on = false; if (finger.on) return; I.x = I.y = 0; finger.lx = e.clientX; finger.ly = e.clientY; return }
+  I.x = clamp(I.x + (e.clientX - finger.lx) / STICK, -1, 1); I.y = clamp(I.y - (e.clientY - finger.ly) / STICK, -1, 1); finger.lx = e.clientX; finger.ly = e.clientY
+}
+const aim = (e) => {
+  if (e.pointerType === 'touch' && flies()) return thumb(e); finger.stick = false
+  let y = e.clientY; if (e.pointerType === 'touch') { if (e.type === 'pointerdown') Object.assign(finger, { x: e.clientX, y, far: 0 }); finger.far = Math.max(finger.far, Math.hypot(e.clientX - finger.x, y - finger.y)); y = Math.max(Math.min(y, 14), y - LIFT_UP * ss(8, 70, finger.far)) }
+  I.x = (e.clientX / innerWidth) * 2 - 1; I.y = 1 - (y / innerHeight) * 2; I.moved = 0.25; I.byKey = false
+}
 $('labels').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) return; score.start(); I.touch = e.pointerType === 'touch'; if (now === 'ship') { aim(e); I.named = true } else I.x = I.y = I.sx = I.sy = 0; I.hold = true }, true) // pressing a place's name, or a door's card, is holding too, until the finger lifts anywhere
 const film = $('film')
 let stirred = performance.now(); for (const n of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(n, () => { stirred = performance.now() }, { passive: true, capture: true }) // the bars leave the picture when nobody has moved for a while
@@ -75,7 +109,7 @@ addEventListener('pointermove', (e) => {
 document.documentElement.addEventListener('pointerleave', () => { I.park = true; cursor.hidden = true })
 addEventListener('click', (e) => { if (e.target.closest?.('button') && !inPicture(e.target)) { I.x = I.y = I.sx = I.sy = 0 } })
 film.addEventListener('pointerdown', (e) => { aim(e); I.hold = true; I.touch = e.pointerType === 'touch'; spark.knock(); score.start(); film.setPointerCapture?.(e.pointerId); if (C[now].tap?.(e) === true) I.hold = false })
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { I.hold = I.named = false; C[now].drop?.(); const over = document.elementFromPoint(e.clientX, e.clientY); I.park = !!over && !inPicture(over); body.classList.toggle('choosing', I.park) }); addEventListener('blur', () => { I.hold = false; C[now].drop?.(); I.keys = {} }); addEventListener('contextmenu', (e) => e.target === film && e.preventDefault())
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { I.hold = I.named = false; const stick = finger.stick && flies(); if (stick && finger.far < SLIP) [I.x, I.y] = finger.tap; C[now].drop?.(); if (stick) { I.x = I.y = 0; finger.stick = false } /* let go: straight on and level */ const over = document.elementFromPoint(e.clientX, e.clientY); I.park = !!over && !inPicture(over); body.classList.toggle('choosing', I.park) }); addEventListener('blur', () => { I.hold = false; C[now].drop?.(); I.keys = {} }); addEventListener('contextmenu', (e) => (e.target === film || (I.touch && !e.target.closest?.('#facts, #mail, a'))) && e.preventDefault()); addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t?.closest('#facts, #mail')) e.preventDefault() })
 addEventListener('wheel', (e) => { if (e.target === film) I.wheel = clamp(I.wheel + clamp(e.deltaY, -120, 120) / 260, -1.4, 1.4) }, { passive: true })
 addEventListener('keydown', (e) => { // the map has the keyboard while it is open
   const plain = !e.metaKey && !e.ctrlKey && !e.altKey; if (map?.isOpen) { if (e.key === 'Escape' || (plain && !e.repeat && e.key.toLowerCase() === 'm')) { e.preventDefault(); e.stopImmediatePropagation(); closeMap() } } else if (plain && !e.repeat && e.key.toLowerCase() === 'm' && !$('map-btn').hidden && $('facts').hidden && $('end').hidden) openMap()
@@ -340,7 +374,7 @@ const C = {
       city.set({ you: youA.position, power: 1, fade: 0, lights: 1 }); snow.you = youA.position; snow.power = 1; score.energy = clamp(s.speed / 170)
       // The way on is up, from anywhere: a sign that is always straight ahead and overhead, and snow that starts to rise as he does.
       const rising = s.pitch > 0.2 && P.y > 110; snow.fall = damp(snow.fall, 3 * ss(130, SKY, P.y), 1.5, dt); tmp.set(P.x - Math.sin(s.yaw) * 300, P.y + 700, P.z - Math.cos(s.yaw) * 300)
-      signs.begin(); signs.put('up', 'Space', s.lift || rising ? 'Going up' : 'Point up and hold', tmp, camera, { on: s.been ? s.t > 1 : s.signed || rising || s.lift, k: rising || s.lift ? clamp((P.y - 60) / (SKY - 60)) : 0 }); document.body.classList.toggle('cruise', I.push > 0.6 && !rising && !s.lift)
+      signs.begin(); signs.put('up', 'Space', s.lift || rising ? 'Going up' : I.touch ? 'Slide up' : 'Point up and hold', tmp, camera, { on: s.been ? s.t > 1 : s.signed || rising || s.lift, k: rising || s.lift ? clamp((P.y - 60) / (SKY - 60)) : 0 }); document.body.classList.toggle('cruise', I.push > 0.6 && !rising && !s.lift)
       // Two controls, taught one after the other each time he first comes out here: steer, then fly. Only what they do while a lesson is up counts, so nobody misses one. Then the city is theirs, and after a while the way up is pointed out, once.
       if (!s.been && s.t > 1.8) {
         if (!coach.over('steer')) { coach.ask('steer'); if (coach.showing('steer') > 0.8 && I.moved && Math.hypot(I.x, I.y) > 0.12 && (s.steered = (s.steered || 0) + dt) > 0.9) coach.learn('steer') }
@@ -426,10 +460,10 @@ const C = {
 
   ship: { // open space: the visitor flies, to anything, in any order
     enter({ arrive, back, from, near }) { // back: out of that door. near: straight to the ship, from the map. Otherwise the grand view, with everything there is in it
-      stageB('space'); depth(0.4, 9000); fig.suit = 1; fig.pose('fly'); fig.look(0, 0); score.clock = true; score.mix('ship', 1.6)
+      arrange(); stageB('space'); depth(0.4, 9000); fig.suit = 1; fig.pose('fly'); fig.look(0, 0); score.clock = true; score.mix('ship', 1.6)
       Object.assign(ch, { yaw: 0, pitch: -0.05, turn: 0, speed: 26, bank: 0, to: null, in: false, trip: null, lock: null, was: null, rest: 0, best: null, slow: false, free: !I.hold }); P.copy(START); const first = !near && !seen.has('grand') // nobody misses the grand view: whoever hasn't had it yet comes out of a door into that
       if (near) { P.copy(ship.group.localToWorld(tmp.set(0, 1, slim() ? 158 : 145))); ch.yaw = ship.group.rotation.y; ch.pitch = ch.speed = 0 } // facing it, just far enough back to see all of it
-      else if (back && first) { const k = clamp((2 - camera.aspect) / 1.54); P.z += 1150 * k; ch.yaw = -0.076 * k } // the narrower the screen, the further back it takes to get it all in
+      else if (back && first) { const k = slim() ? 0 : clamp((2 - camera.aspect) / 1.54); P.z += 1150 * k; ch.yaw = -0.076 * k } // the narrower the screen, the further back it takes to get it all in
       else if (back) { const d = back.group.position; P.copy(ship.group.localToWorld(tmp.set(d.x * 0.92, d.y * 0.3, d.z + (slim() ? 100 : 86)))); ch.yaw = ship.group.rotation.y; ch.pitch = 0; ch.speed = 0; ch.best = back } // out in front of that door, far enough back to see the next one
       else if (from === 'water') { const m = yearsWorld.mesh, d = V(); P.lerp(m.position, 0.12); d.copy(hole.centre).sub(P); ch.yaw = Math.atan2(-d.x, -d.z) } // well clear of the planet, on Earth's side of it: Earth below, the years on the right, the hole ahead
       if (!seen.has('shipSeen')) { seen.add('shipSeen'); ch.first = true } if (first) { seen.add('grand'); say(LINES.ship) } else if (rooms.size > 2 && !seen.has('told')) { seen.add('told'); say(LINES.leave) }
@@ -476,7 +510,7 @@ const C = {
         const l = nearShip && !I.hold ? ship.group.worldToLocal(tmp.copy(P)) : null, close = l && l.z > 0 && l.z < 74 && Math.abs(l.x) < 90 && fwd.dot(tmp2.copy(SHIP).sub(P)) > 0
         const drift = !I.hold && w && T - (s.stirred ?? -9) < 6 ? (nearShip ? 4 : 45) : close ? -9 * ss(74, 60, l.z) : nearShip ? 0 : 7, full = (s.slow ? 11 : top) * (k ? ease : 1 - 0.65 * ss(0.4, 0.85, Math.abs(I.x))), to = lerp(drift, full, k ? I.push : on * I.push) * (1 - Math.min(1, I.back * 1.6)) // without holding he drifts, faster towards something they point at; close to the ship he floats back a little, until the doors can be seen again
         s.speed = damp(s.speed, to, s.speed > to ? (I.hold ? 4 : nearShip ? 3.2 : 1.5) : 1.3, dt)
-        const off = tmp.copy(OPEN_SPACE).sub(P), far = off.length(); if (far > 900) turnTo(off, 0.9 * ss(900, 1200, far))
+        const off = tmp.copy(OPEN_SPACE).sub(P), far = off.length(); if (far > openFar) turnTo(off, 0.9 * ss(openFar, openFar + 300, far))
       }
       s.bank = damp(s.bank, clamp(s.turn * 0.8, -0.8, 0.8), 3, dt); fwd.set(-Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), -Math.cos(s.yaw) * Math.cos(s.pitch)); if (!s.trip) { if (!s.to) P.addScaledVector(fwd, s.speed * dt); hold(P, ship.gates, dt); if (!threading(ship.gates)) { ship.group.worldToLocal(P); ship.push(P, 2.2); ship.group.localToWorld(P) } }
       fig.root.position.copy(P); fig.root.quaternion.setFromEuler(E.set(s.pitch, s.yaw, s.bank, 'YXZ')); E.order = 'XYZ'; fig.root.rotateX(-1.32); fig.root.scale.setScalar(1)
@@ -489,7 +523,7 @@ const C = {
         if (gap < r * 0.06) P.copy(w.mesh.position).addScaledVector(tmp, (-r * 1.06) / L)
       }
       // The lesson is learned by flying, not by clicking. It stands back while they fly, and comes back small if they get stuck.
-      if (I.hold && s.free && !s.to && !s.trip && (s.lock || s.on) && (s.flown = (s.flown || 0) + dt) > 1.1) coach.learn('glide'); if (s.to || (s.trip && !s.trip.flown)) coach.ask('faster', { soon: true }); else if (!s.trip && !(I.hold && I.held > 1.8)) coach.ask('space'); document.body.classList.toggle('cruise', !!s.to || (I.push > 0.6 && s.t > 4))
+      if (I.hold && s.free && !s.to && !s.trip && (s.lock || s.on) && (s.flown = (s.flown || 0) + dt) > 1.1) coach.learn('glide'); if (s.to || (s.trip && !s.trip.flown)) coach.ask('faster', { soon: true }); else if (!s.trip && !(I.hold && I.held > 1.8) && !(slim() && card.id)) coach.ask('space'); document.body.classList.toggle('cruise', !!s.to || (I.push > 0.6 && s.t > 4))
       if (atShip() && !seen.has('built') && !teller.busy) { seen.add('built'); say(LINES.built) }
       if (s.first && s.t > 45 && !coach.busy && !s.said2) { s.said2 = true; say(LINES.leave) }
       if (P.z < GATE - 6 && !s.trip && (Math.hypot(P.x, P.y - R0) < 170 || tmp.copy(hole.centre).sub(P).normalize().dot(fwd) > 0.9)) go('canyon', { carry: s.speed }) // from any side, as long as he is heading for it
@@ -499,7 +533,7 @@ const C = {
       if (s.trip) return hideLabels(); const g = s.best, d = g ? g.at.distanceTo(P) : 1e9
       const facing = nearShip && tmp.copy(SHIP).sub(P).normalize().dot(fwd) > 0.4, rings = nearShip ? ship.gates.map(seenAt) : []; document.body.classList.toggle('docked', facing) // in front of the ship its doors come first: other places only at the edge, and quieter
       const c = g && d < 170 && d > 17 && g.local.z > 2 && !(s.to === g && d < 45) && (rings.length ? rings[ship.gates.indexOf(g)] : seenAt(g)); if (c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight) card.put((g.words ??= { id: g.id, ...about(g.id) }), ...c, g.group.position.x > 20 ? 1 : -1, rings.filter((o) => o && o !== c)); else card.hide()
-      signs.begin(card.box); for (const w of PLACES) { const c = w.mesh ? w.mesh.position : w.id === 'ship' ? SHIP : hole.centre, top = tmp2.copy(c); top.y += w.mesh ? w.mesh.scale.x * (w.id === 'city' ? 0.93 : 1.2) : w.id === 'ship' ? 92 : 420; if (w.id === 'city') top.z += 60; signs.put(w.id, w.name, w.kind, top, camera, { on: w.id !== 'ship' || !nearShip, middle: !facing, clear: facing ? rings.filter(Boolean) : null, sure: s.to === w || s.lock === w }) }
+      signs.begin(card.box); for (const w of PLACES) { const c = w.mesh ? w.mesh.position : w.id === 'ship' ? SHIP : hole.centre, top = tmp2.copy(c); top.y += w.mesh ? w.mesh.scale.x * (w.id === 'city' ? 0.93 : 1.2) : w.id === 'ship' ? 92 : 420; if (w.id === 'city') top.z += 60; if (slim() && (w.id === 'ship' || w.id === 'water')) top.y = c.y - (w.id === 'ship' ? 84 : w.mesh.scale.x * 1.62); /* on a phone these two stand high up, so their names go under them */ signs.put(w.id, w.name, w.kind, top, camera, { on: w.id !== 'ship' || !nearShip, middle: !facing, clear: facing ? rings.filter(Boolean) : null, sure: s.to === w || s.lock === w }) }
     },
     leaveFor(place, flown = false) { ch.trip = { place, flown, v: ch.speed, t: 0 }; ch.to = ch.lock = null; say(''); if (!flown) coach.again('faster'); score.whoosh(0.5) },
   },

@@ -1,4 +1,5 @@
 // The end: behind the glass of his own monitor, where the first knock came from. The visitor knocks, he wakes, and he knocks back.
+const HUSH = [2, 1.4] // seconds of nothing but a far white dot after the fall, left alone and held: the last chord dies away in it, and nobody knows yet where this is
 const NEARBY = 0.94, WAIT = 6, LONGEST = 1.6, CLOSEST = 0.24 // how much of the approach a knock can already land in; seconds until the knocks come by themselves; the most his answer may take, and the least between two of his knocks
 // After the third knock he does what he did in the opening, on the same clock (`wake` in main.js): bolt upright at once, over his shoulder, back to the glass. Here he looks for longer before he leans in. In seconds.
 const ROUND = [0.7, 1.05], BACK = [2, 2.9], LEAN = 4.4, SHOULDER = -1.15
@@ -61,7 +62,7 @@ export function makeHome(film) {
       put(A); depth(0.05, 900); outdoors(false); lens(); room.group.visible = true; room.hideWall(1); surround.visible = false; room.setWindow(0); room.lamp.set(0); room.flash(0); room.screen.ghost(0); snow.points.visible = false; if (film.city) film.city.group.visible = false; ocean.group.visible = true
       youA.visible = false; youRoom.visible = true; youRoom.glow.visible = false; renderer.shadowMap.autoUpdate = true; inkU.uScratch.value = 0.5; glass.mesh.visible = true; glass.still()
       fig.suit = 0; first(true); fig.ease = 0.8; fig.look(0, 0); seat(V(-1.1, 0.62, -0.72), 0); fig.pose('sleep'); if (!jumped) { veil.a = veil.to = 0; view.u.uVeil.value.setScalar(0) }
-      Object.assign(film.ch, { stage: 'dot', q: 0, times: [], auto: null, flare: 0, jolt: 0, side: 1, near: 0, wake: 0, last: 0, moon: room.moon.intensity }); room.moon.intensity *= 0.35; room.moon.shadow.camera.layers.disable(3); I.wheel = 0
+      Object.assign(film.ch, { stage: 'dot', hush: jumped ? 1 : 0, q: 0, times: [], auto: null, flare: 0, jolt: 0, side: 1, near: 0, wake: 0, last: 0, moon: room.moon.intensity }); room.moon.intensity *= 0.35; room.moon.shadow.camera.layers.disable(3); I.wheel = 0
       end.hidden = true; ending.reset(); score.mix('silence', 0.3); score.energy = 0; score.clock = false; say('', true); this.update(1e-4)
     },
     /** One knock on our side of the glass. Never more than three. */
@@ -80,7 +81,7 @@ export function makeHome(film) {
     update(dt) {
       const s = film.ch, tall = slim(), w = innerWidth, h = innerHeight
       // The approach: held it is quicker, left alone it still comes.
-      if (s.stage === 'dot') { s.q = Math.min(1, s.q + dt / lerp(3.4, 2.05, I.push)); if (s.q >= 1) s.stage = 'dark' } else s.q = Math.min(1, s.q + dt / 2)
+      if (s.hush < 1) s.hush += dt / lerp(...HUSH, I.push); else if (s.stage === 'dot') { s.q = Math.min(1, s.q + dt / lerp(3.4, 2.05, I.push)); if (s.q >= 1) s.stage = 'dark' } else s.q = Math.min(1, s.q + dt / 2)
       if (!s.seen && s.q > 0.5 && !s.times.length) { s.seen = s.t; say(LINES.asleep) }
       if (s.seen && !s.woke && !teller.busy && !s.times.length) { s.woke = true; say(LINES.wake) }
       if (s.stage === 'dark') {
