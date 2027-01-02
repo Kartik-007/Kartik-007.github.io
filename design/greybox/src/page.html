@@ -1,10 +1,10 @@
-<title>The Knock</title>
+<title>Kartik Mehra</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Martian+Mono:wght@400;500&display=swap">
 <style>
 [hidden] { display: none !important }
-/* Layout: a full-screen film with subtitles low in the frame, a map drawn at the bottom, and a plain paper page behind "Skip the film". Single look by choice: ink on black, and the one colour is the visitor's light. */
+/* Layout: a full-screen film with subtitles low in the frame, a map drawn at the bottom, and a plain paper page behind "Short version". Single look by choice: ink on black, and the one colour is the visitor's light. */
 :root { --void: #050506; --chalk: #ecebe8; --ash: #a3a2a0; --graphite: #3a3a3c; --paper: #fbf9f5; --ink: #0c0c0e; --you: #ffb066;
   --film: "Archivo", "Helvetica Neue", Arial, sans-serif; --slate: "Martian Mono", ui-monospace, Menlo, monospace; color-scheme: dark }
 html, body { height: 100%; background: var(--void); color: var(--chalk); font-family: var(--film); overflow: hidden }
@@ -16,12 +16,20 @@ a { color: inherit }
 :root { --u: 1px }
 #hud { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding-block: calc(18px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)); padding-left: max(22px, env(safe-area-inset-left, 0px)); padding-right: max(22px, env(safe-area-inset-right, 0px)) }
 #hud button, #hud a, #hud form, #hud aside { pointer-events: auto }
-.top { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; font-size: 14px }
-.top p { margin: 0; color: var(--ash) } .top b { color: var(--chalk); font-weight: 600; margin-right: .5em }
-.top nav { display: flex; gap: 20px; flex-wrap: wrap; justify-content: flex-end }
-#sound { display: inline-flex; align-items: center; gap: 8px } #sound b { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px } #sound i { width: 2.5px; height: 100%; background: currentColor; transform: scaleY(.15); transform-origin: bottom } #sound.silent span { border-bottom: 1px solid currentColor }
-.top button { color: var(--ash) } .top button:hover, .top button[aria-pressed="true"] { color: var(--chalk) }
-#facts-btn { color: var(--chalk); border-bottom: 1px solid var(--ash) }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 15px }
+.top p { margin: 0 } .top b { display: block; color: var(--chalk); font-size: max(17px, calc(19 * var(--u))); font-weight: 800; font-stretch: 125%; line-height: 1.1; letter-spacing: -.015em; white-space: nowrap; text-shadow: 0 0 9px #000, 0 0 5px #000, 0 0 3px #000, 0 0 2px #000 }
+.top nav { display: flex; align-items: center; gap: 22px }
+.top button { display: inline-flex; align-items: center; gap: 9px; color: var(--chalk); font-size: max(15px, calc(15 * var(--u))); font-weight: 550; white-space: nowrap; text-shadow: 0 0 9px #000, 0 0 5px #000, 0 0 3px #000, 0 0 2px #000 } .top svg { width: max(28px, calc(28 * var(--u))); flex: none; overflow: visible; filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 2px #000) } .day .top svg { filter: none }
+.cup { transform-box: fill-box; transform-origin: center; scale: var(--loud, 1) } #sound .no { opacity: 0 } #sound.silent .no { opacity: 1 } #sound.silent > :not(svg), #sound.silent svg > :not(.no) { opacity: .6 }
+/* The opening: his name is the title of the page, on the empty wall, and the visitor's light warms it. The controls stand in the lower corners. With the first knock the name goes up into the corner and stays there (title() in main.js). "met" is set from then on. */
+#title { position: fixed; left: 0; right: 0; top: 7.5vh; text-align: center; pointer-events: none; transition: opacity .5s }
+#title h1 { display: inline-block; margin: 0; padding: .06em .03em .1em; font-size: min(10.4vh, 11.4vw); font-weight: 800; font-stretch: 125%; line-height: 1; letter-spacing: -.015em; white-space: nowrap; transform-origin: 0 0; color: transparent; background: radial-gradient(circle 3.4em at var(--lx, 60%) var(--ly, 300%), #ffdcb4, #ffb066 24%, #ecebe8 78%) #ecebe8; -webkit-background-clip: text; background-clip: text }
+#title p { margin: .5em 0 0; font-size: max(16px, calc(20 * var(--u))); color: #c9c8c5; transition: opacity .35s }
+.met #title p { opacity: 0 } .met:not(.meeting) #title { visibility: hidden } body:not(.met) .top p, .meeting .top p { opacity: 0 } .top .more { display: none }
+body:not(.met) .top nav { position: fixed; left: max(22px, env(safe-area-inset-left, 0px)); right: max(22px, env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 0; justify-content: space-between; pointer-events: none; animation: come .9s both }
+body:not(.met) .top svg { width: max(34px, calc(34 * var(--u))) } body:not(.met) .top button { font-size: max(16px, calc(17 * var(--u))) } .met #sound span { display: none } .met .top nav { animation: back .9s both } @keyframes come { from { opacity: 0 } } @keyframes back { from { opacity: 0 } }
+@media (min-width: 721px) { body:not(.met) .top .more { display: inline } body:not(.met) .top .less { display: none } }
+@media (max-width: 720px) and (orientation: portrait) { #title { top: calc(5.5vh + env(safe-area-inset-top, 0px) * .5) } #title h1 { font-size: 9.8vw } #title p { margin-top: .3em } }
 #story { text-align: center; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 10px }
 #date { font-family: var(--slate); font-size: clamp(20px, 2.4vw, 34px); font-variant-numeric: tabular-nums; margin: 0; text-shadow: 0 0 14px #000, 0 0 4px #000 }
 .teaching #job { opacity: 0 !important } #job { position: absolute; left: var(--beside); bottom: calc(30px + env(safe-area-inset-bottom, 0px)); transition: opacity .6s; text-shadow: 0 0 18px #000, 0 0 5px #000 } #job p { margin: 0 0 8px; font-family: var(--slate); font-size: clamp(12px, 1.15vw, 17px) } #job p span { color: var(--chalk); margin-left: 1.1em; font-variant-numeric: tabular-nums } #job h2 { margin: 0; font-size: clamp(27px, 3.4vw, 58px); font-weight: 800; line-height: 1.02; letter-spacing: -.02em; max-width: 14.5em; text-wrap: balance }
@@ -30,7 +38,7 @@ a { color: inherit }
 #line span { display: block } #line:not(.off) span { animation: line .9s var(--wait, 0s) both } @keyframes line { from { opacity: 0 } }
 #line.off { opacity: 0 }
 /* While a line is up it has the visitor to itself: everything else steps back, and comes back when it has been read. */
-.reading :is(.sign.show, .card.show, .way.there, #map-btn, #date:not(.off), #job:not(.off)) { opacity: .1 !important; transition: opacity .5s !important } .reading .top { opacity: .45 } .reading #cursor #c-name { opacity: 0 }
+.reading :is(.sign.show, .card.show, .way.there, #map-btn, #date:not(.off), #job:not(.off)) { opacity: .1 !important; transition: opacity .5s !important } .met.reading .top { opacity: .6 } .reading #cursor #c-name { opacity: 0 }
 /* Lessons: in the middle of the picture, one at a time, then gone. --at is how far down, chosen per scene so that they stay clear of him. Built by coach.js. */
 body { --at: 66% } /* where words stand in this scene, the story's and the lessons' alike */ #coach { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1 } body[data-at="city"] { --at: 42% } body[data-at="letgo"] { --at: 26% } body[data-at="inside"][data-room="superintelligence"] { --at: 24% } body[data-at="home"] { --at: 38% } #coach svg { display: block; overflow: visible }
 .tell { position: absolute; left: 50%; top: var(--at); translate: -50% -50%; width: max-content; max-width: 94vw; display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); padding: calc(16 * var(--u)) calc(38 * var(--u)) calc(16 * var(--u)) calc(24 * var(--u)); color: var(--you); opacity: 0; visibility: hidden; transition: opacity .7s, visibility .7s } .tell.show { opacity: 1; visibility: visible; transition-duration: .45s }
@@ -50,7 +58,7 @@ body[data-at="water"] { --at: 71% } .tell .round { position: absolute; left: 50%
 #cursor span { position: absolute; left: 34px; top: -10px; white-space: nowrap; font-size: 14px; color: var(--you); text-shadow: 0 0 6px #000, 0 0 3px #000 } #cursor .place { font-size: 19px; font-weight: 700; text-shadow: 0 0 8px #000, 0 0 5px #000, 0 0 3px #000, 0 0 2px #000 } .choosing #cursor, .sheet:not([hidden]) ~ #cursor { display: none }
 .top nav { pointer-events: auto; padding: 14px 14px 18px 22px; margin: -14px -14px -18px 0 } .flying .top { opacity: .22 }
 /* Nobody has touched anything for a while: only the film. */
-.quiet .top:not(:focus-within) { opacity: 0; transition: opacity .8s } .quiet .top:not(:focus-within) button { pointer-events: none !important } .top { transition: opacity .3s }
+.met.quiet .top:not(:focus-within) :is(#sound, #facts-btn) { opacity: 0; pointer-events: none !important } .top button { transition: opacity .8s } .met.quiet .top p { opacity: .6 } .met.quiet:is([data-at="letgo"], [data-at="home"]) .top p { opacity: 0 } .top p { transition: opacity .8s } .meeting .top p { transition: none } .top { transition: opacity .3s }
 .top button, .acts button { position: relative } .top button::after, .acts button::after { content: ""; position: absolute; inset: -12px -10px } .choosing .top button { color: var(--chalk) } #hud button:hover { color: var(--you) !important }
 /* The card beside the nearest door of the ship, and the warm line that joins them. Made by guide.js, which keeps it off the door. */
 .card { position: fixed; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(calc(430 * var(--u)), calc(100vw - 52px)); min-width: 220px; padding: calc(20 * var(--u)) calc(30 * var(--u)) calc(20 * var(--u)); text-align: left; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; will-change: transform; touch-action: none } .card.show { opacity: 1; visibility: visible } .flying .card { pointer-events: none }
@@ -87,7 +95,7 @@ body[data-at="water"] { --at: 71% } .tell .round { position: absolute; left: 50%
 #facts li p { margin: 0; max-width: 62ch; text-wrap: pretty } #facts .more { padding: 8px 0 4px; display: grid; gap: 8px } #facts .more .go { display: flex; flex-wrap: wrap; gap: 4px 20px }
 #facts details { interpolate-size: allow-keywords } #facts details::details-content { height: 0; overflow: clip; transition: height .24s ease-out, content-visibility .24s allow-discrete } #facts details[open]::details-content { height: auto }
 @media (prefers-reduced-motion: reduce) { #facts summary .top-line::after, #facts details::details-content { transition: none } }
-.day .top p, .day .top b, .day .top button { color: var(--ink); text-shadow: none } .day #facts-btn { border-color: var(--ink) }
+.day .top p, .day .top b, .day .top button { color: var(--ink); text-shadow: none }
 /* The map: a drawn sheet lying low in the middle of the picture, clear of the controls. */
 :root { --beside: calc(max(66px, 88 * var(--u)) + 44px + env(safe-area-inset-left, 0px)) } @media (max-width: 720px) { :root { --beside: 22px } } /* the map has the lower left corner; what else belongs there stands beside it */ #map-btn { position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; gap: calc(3 * var(--u)); padding: 6px 10px; cursor: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity .4s }
 #map-btn svg { display: block; width: max(66px, calc(88 * var(--u))); overflow: visible; filter: drop-shadow(0 0 7px #000a); transition: transform .25s } #map-btn b { font-size: max(14px, calc(17 * var(--u))); font-weight: 800; font-stretch: 116%; line-height: 1; letter-spacing: .04em; text-transform: uppercase; text-shadow: 0 0 8px #000, 0 0 3px #000, 0 0 2px #000 }
@@ -95,7 +103,7 @@ body[data-at="water"] { --at: 71% } .tell .round { position: absolute; left: 50%
 @media (max-width: 720px) { body:is([data-at="inside"], [data-at="water"]) #map-btn, #hud:has(#book:not([hidden])) #map-btn { left: auto; right: 12px; translate: none; bottom: auto; top: calc(58px + env(safe-area-inset-top, 0px)) } }
 /* In a project its card has the corner, clear of the picture, and the map stands in the middle. Where that would be too tight the map stays beside it. */
 @media (min-width: 900px) { #project, #book { left: max(22px, env(safe-area-inset-left, 0px)) } body[data-at="inside"] #map-btn { left: 50%; translate: -50% } }
-@media (max-width: 720px) { body[data-at="inside"][data-room="superintelligence"] { --at: 34% } body[data-at="inside"]:not([data-room="superintelligence"]) { --at: 44% } .top p span { display: none } .top nav { gap: 14px } #project, #book { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding: 16px 18px } #project h2 { font-size: 22px } #story { padding-bottom: 6px } #hud:has(:is(#project, #book):not([hidden])) #story { visibility: hidden } }
+@media (max-width: 720px) { body[data-at="inside"][data-room="superintelligence"] { --at: 34% } body[data-at="inside"]:not([data-room="superintelligence"]) { --at: 44% } .top nav { gap: 16px } #project, #book { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding: 16px 18px } #project h2 { font-size: 22px } #story { padding-bottom: 6px } #hud:has(:is(#project, #book):not([hidden])) #story { visibility: hidden } }
 @media (max-width: 720px) { .sign { font-size: 14px; gap: 7px; padding: 8px 6px } .sign i { width: 34px } .sign small { font-size: 13px } .sign.edge:not([data-id="window"], [data-id="up"]) small { display: none } }
 /* A phone on its side: the card is kept low, so that the way out stays clear above it. */
 @media (max-height: 560px) { body[data-at="inside"]:not([data-room="superintelligence"]) { --at: 84% } body[data-at="inside"]:not([data-room="superintelligence"]) :is(.tell, #line) { left: 76%; max-width: 44vw } #project { width: min(340px, 42vw); gap: 4px; padding: 10px 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)) } #project h2 { font-size: 19px } #project p { font-size: 13.5px; line-height: 1.32 } #project .acts { font-size: 13.5px } }
@@ -105,14 +113,15 @@ body[data-at="water"] { --at: 71% } .tell .round { position: absolute; left: 50%
 /* A finger that stays down is flying, not choosing words: nothing in the film can be marked, and no menu comes up. The plain page and the address on the last card are ordinary text. */
 body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent } #facts, #mail { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default } #labels, #coach, #hud, #story { touch-action: none }
 </style>
-<canvas id="film" tabindex="-1" aria-label="An interactive film. Use Skip the film for a plain page with the same information."></canvas>
+<canvas id="film" tabindex="-1" aria-label="An interactive film. Use Short version for a plain page with the same information."></canvas>
 <div id="rim" hidden></div>
 <div id="labels"></div>
 <div id="coach"></div>
 <div id="cursor" hidden aria-hidden="true"><canvas id="spark"></canvas><span id="c-name"></span></div>
+<div id="title"><h1>Kartik Mehra</h1><p>Go and find out.</p></div>
 <div id="hud">
-  <div class="top"><p><b>Kartik Mehra</b><span>AI engineer, New York</span></p>
-    <nav aria-label="Controls"><button id="sound" class="silent" type="button"><b aria-hidden="true"><i></i><i></i><i></i><i></i></b><span>Turn sound on</span></button><button id="facts-btn" type="button">Skip the film</button></nav></div>
+  <div class="top"><p><b>Kartik Mehra</b></p>
+    <nav aria-label="Controls"><button id="sound" type="button"><span>Sound on</span></button><button id="facts-btn" type="button"><span class="more">Read the short version</span><span class="less">Short version</span></button></nav></div>
   <button id="map-btn" type="button" aria-expanded="false" hidden>Map</button>
   <aside id="project" hidden><h2 id="p-name"></h2><p id="p-kind"></p><p id="p-text"></p><p id="p-live"></p><div class="acts"><button id="p-in" type="button" hidden>Go inside</button><a id="p-link" target="_blank" rel="noopener"></a><button id="p-back" class="back" type="button">Fly on</button></div></aside>
   <aside id="book" hidden><h2 id="b-title"></h2><p id="b-by"></p><p id="b-why"></p><div class="acts"><button id="b-back" class="back" type="button">Back to the room</button></div></aside>

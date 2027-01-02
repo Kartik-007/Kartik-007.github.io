@@ -16,7 +16,7 @@ import { makeEdge } from './edge.js'
 import { makeHome } from './home.js'
 import { makeCursor } from './cursor.js'
 import { makeSigns, makeCard } from './guide.js'
-import { chart } from './brush.js'
+import { chart, paper, phones } from './brush.js'
 import { clamp, lerp, ss, damp, TAU, slice, breathe } from './util.js'
 import { perform, rootAt, feetAt, chairAt, cameraAt, cameraUp, cameraDown, cameraFollow, RESTS, LANDINGS, RISE, GLASS, OPEN, LIFT, SUIT, FLY, END } from './walk.js'
 import { makeCoach } from './coach.js'
@@ -654,16 +654,26 @@ $('map-btn').onclick = (e) => { if (e.detail && mapHeld) return; if (map?.isOpen
 
 // ---------------------------------------------------------------- buttons and pages
 for (const id of ['p-back', 'y-back']) { const b = $(id); b.onclick = () => doorway.go(); b.onfocus = () => doorway.focus(b.matches(':focus-visible')); b.onblur = () => doorway.focus(false) } $('p-in').onclick = () => { if (ch.shown && backTo.id === 'hold') change({ gate: backTo.gate, id: ch.shown, from: 'hold', straight: true }) }; $('b-back').onclick = () => C.room.closeShelf()
-$('sound').onclick = () => { score.toggle(); $('sound').blur() }
+$('sound').prepend(document.createRange().createContextualFragment(phones())); $('facts-btn').prepend(document.createRange().createContextualFragment(paper()))
+$('sound').onclick = () => { if (score.muted) { score.start(); score.mute(false) } else score.mute(true); $('sound').blur() } // before the first knock it says what the knock will bring
 addEventListener('pointerup', (e) => { if (e.target === film) score.start() }) // on a touch screen, sound is only allowed once the finger lifts
 document.addEventListener('visibilitychange', () => { if (!document.hidden && score.ctx) score.start() })
-const bars = [...$('sound').querySelectorAll('i')], soundWord = $('sound').querySelector('span')
-const wave = new Float32Array(256), heights = [0, 0, 0, 0]
-function showSound() { // the label says what is true now, and the bars move with the real output
-  const on = score.on, long = on ? 'Sound is on' : score.muted ? 'Sound is off' : 'Turn sound on', word = innerWidth < 720 ? 'Sound' : long; if (soundWord.textContent !== word || $('sound').ariaLabel !== long) { $('sound').ariaLabel = long; soundWord.textContent = word; $('sound').classList.toggle('silent', !on) }
-  if (on) score.meter.getFloatTimeDomainData(wave)
-  bars.forEach((b, i) => { let top = 0; if (on) for (let k = i * 64; k < i * 64 + 64; k++) top = Math.max(top, Math.abs(wave[k])); heights[i] = Math.max(top, heights[i] * 0.93); b.style.transform = `scaleY(${clamp(0.15 + 1.6 * Math.sqrt(heights[i]), 0.15, 1).toFixed(2)})` })
+const soundWord = $('sound').querySelector('span'), wave = new Float32Array(256); let loud = 0, heard = 1
+function showSound() { // the label says what is true now, and the cups swell with the real output
+  const word = score.muted ? 'Sound off' : 'Sound on'; if (soundWord.textContent !== word || !$('sound').ariaLabel) { $('sound').ariaLabel = $('sound').title = word; soundWord.textContent = word; $('sound').classList.toggle('silent', score.muted) }
+  let top = 0; if (score.on) { score.meter.getFloatTimeDomainData(wave); for (const v of wave) top = Math.max(top, Math.abs(v)) } loud = Math.max(top, loud * 0.93); const k = Math.round((1 + 0.45 * clamp(Math.sqrt(loud))) * 40) / 40; if (k !== heard) { heard = k; $('sound').style.setProperty('--loud', k) }
 }
+/** His name on the wall until the first knock. Then it goes up into the corner, where it stays. */
+const title = { e: $('title').firstElementChild, small: document.querySelector('.top b'), x: 0, y: 0, k: '', met: false, show() {
+  const met = now !== 'room' || ch.stage !== 'dark' || ch.knocks > 0
+  if (met !== this.met) {
+    this.met = met; this.run?.cancel(); body.classList.remove('meeting'); const a = this.e.getBoundingClientRect(), css = getComputedStyle(this.e), pad = [parseFloat(css.paddingLeft), parseFloat(css.paddingTop)]; body.classList.toggle('met', met); $('title').style.opacity = ''
+    if (met && now === 'room' && !calm) { const b = this.small.getBoundingClientRect(), k = parseFloat(getComputedStyle(this.small).fontSize) / parseFloat(css.fontSize), mid = (b.height - parseFloat(css.fontSize) * k) / 2; body.classList.add('meeting'); const run = this.run = this.e.animate([{ transform: 'none' }, { transform: `translate(${b.x - a.x - pad[0] * k}px, ${b.y - a.y - pad[1] * k + mid}px) scale(${k})` }], { duration: 1100, delay: 120, easing: 'cubic-bezier(.6, 0, .2, 1)', fill: 'both' }); run.onfinish = () => { body.classList.remove('meeting'); run.cancel() } }
+  }
+  if (met) return; this.x += (I.x - this.x) * 0.14; this.y += (I.y - this.y) * 0.14; if (!this.box || this.w !== innerWidth + innerHeight) { this.w = innerWidth + innerHeight; this.box = this.e.getBoundingClientRect() }
+  const k = `${Math.round((this.x + 1) * innerWidth / 2 - this.box.x)}px ${Math.round((1 - this.y) * innerHeight / 2 - this.box.y)}px`; if (k !== this.k) { this.k = k; const [x, y] = k.split(' '); this.e.style.setProperty('--lx', x); this.e.style.setProperty('--ly', y) }
+} }
+document.fonts?.ready.then(() => { title.box = null })
 function closeSheets() { $('facts').hidden = $('end').hidden = true; paused = false; score.mute(score.muted) }
 const openFacts = () => { $('facts').hidden = false; paused = true; if (score.ctx) score.master.gain.setTargetAtTime(0, score.ctx.currentTime, 0.2); $('f-close').focus() }
 $('facts-btn').onclick = $('e-facts').onclick = openFacts; $('f-close').onclick = () => { $('facts').hidden = true; paused = false; score.mute(score.muted) }
@@ -689,7 +699,7 @@ function step(dt) {
 const shade = room.shades(renderer, fig, [youRoom.light, room.lamp.light, room.moon, room.flashLight]) // the first one moves; the others stay where they are
 const draw = () => { shade();; if (scene === A && city) city.through(camera, room.opening(camera)); view.render(scene, camera, before) }
 function loop(t) {
-  requestAnimationFrame(loop); body.classList.toggle('quiet', performance.now() - stirred > 3000 && !paused && !body.classList.contains('choosing')); spark.update(t / 1000, { hold: I.hold, over: cursor.classList.contains('on') || (!I.hold && mapBtn.matches(':hover')) }); if (!pace.frame(t)) return; showSound(); { const off = early() || now === 'letgo' || now === 'home'; /* and none in the ending, which plays through */ if ($('map-btn').hidden !== off) $('map-btn').hidden = off } if (paused || window.__hold) return; pace.begin(); step(pace.dt); if (lit) draw(); pace.end()
+  requestAnimationFrame(loop); body.classList.toggle('quiet', performance.now() - stirred > 3000 && !paused && !body.classList.contains('choosing')); spark.update(t / 1000, { hold: I.hold, over: cursor.classList.contains('on') || (!I.hold && mapBtn.matches(':hover')) }); if (!pace.frame(t)) return; showSound(); title.show(); { const off = early() || now === 'letgo' || now === 'home'; /* and none in the ending, which plays through */ if ($('map-btn').hidden !== off) $('map-btn').hidden = off } if (paused || window.__hold) return; pace.begin(); step(pace.dt); if (lit) draw(); pace.end()
 }
 fig.setShadow?.(true); fig.hands?.set?.(0.1, 0.022, -0.1); go('room', {}); warm.compile(A, camera).finally(() => { lit = true }); requestAnimationFrame(loop)
 ;(async () => {

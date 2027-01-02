@@ -39,6 +39,10 @@ function finger(kind) {
   return g
 }
 export const icon = (kind, touch) => svg('-46 -50 92 84', touch ? finger(kind) : mouse(kind)).replace('<svg', `<svg class="ic ${kind}"`)
+/** The two buttons. Headphones, whose cups swell with the sound and which are crossed out when it is off; and a sheet of paper, for the version to read. */
+const chalk = (p, w = 1.7, s = 1) => brush(p, (t) => w * (0.75 + 0.35 * Math.sin(t * 9 + s)), 'currentColor', s), cup = (d) => `<path class="cup" fill="currentColor" d="M${20 * d} 3C${21 * d} 1 ${12 * d} 0 ${12 * d} 3L${12 * d} 16C${12 * d} 19 ${19 * d} 19 ${20 * d} 15Z"/>`
+export const phones = () => svg('-24 -24 48 48', chalk(arc(0, 3, 17, Math.PI, TAU, 30), 1.7, 2) + cup(-1) + cup(1) + `<g class="no">${brush(line(-19, 21, 19, -19), () => 4, INK, 5)}${chalk(line(-19, 21, 19, -19), 1.9, 5)}</g>`)
+export const paper = () => { const go = (...q) => q.slice(1).map((b, i) => chalk(line(...q[i], ...b, 0.01, 10), 1.5, i + 3)).join(''); return svg('-24 -24 48 48', go([-14, -19], [6, -19], [15, -10], [15, 19], [-14, 19], [-14, -19]) + go([6, -19], [6, -10], [15, -10]) + [[-3, 9], [4, 9], [11, 3]].map(([y, x]) => chalk(line(-8, y, x, y), 1.2, y + 8)).join('')) }
 export const tick = () => svg('-4 -4 38 36', pen(line(0, 14, 10, 26, 0, 6), 2.6, 3) + pen(line(9, 26, 30, 0, 0, 8), 2.6, 5))
 /** The move itself, drawn large in the sky: a faint ring with a spark going round it clockwise, pulling a tail of light. */
 export const ring = () => {

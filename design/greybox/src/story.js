@@ -46,7 +46,7 @@ export const PROJECTS = {
   superintelligence: { line: 'AI agents that share what they know and give each other jobs.', name: 'Superintelligence', kind: 'One brain for every AI agent', text: 'AI agents from different companies share one brain. They know the same things, and give each other jobs.', note: 'Not public yet' },
 }
 export const HOLD = { name: 'The hold', kind: 'Smaller things I built', line: 'Everything smaller, one crate each.' }
-// The plain page behind "Skip the film", top to bottom. line: always there, one sentence. more: opens on a click. links: [words, address].
+// The plain page behind "Short version", top to bottom. line: always there, one sentence. more: opens on a click. links: [words, address].
 export const PAGE = {
   intro: ['I’m an AI engineer in New York, building agents at Deloitte.', 'On my own, I start with problems I run into myself. If something gets in my way, it’s probably in other people’s way too, so I build the fix for all of us.'],
   links: [['Email', 'mailto:kartik.mehra919@gmail.com'], ['LinkedIn', 'https://www.linkedin.com/in/kartik-mehra-464108224/'], ['GitHub', 'https://github.com/Kartik-007'], ['X', 'https://x.com/kartmehra'], ['Instagram', 'https://www.instagram.com/itskartik.mp4/'], ['Resume', 'Kartik-Mehra-Resume.pdf']], // the resume lies next to the page, without the phone number
