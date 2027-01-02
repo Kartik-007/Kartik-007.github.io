@@ -2,5 +2,7 @@
   // Cloudflare: serves site/dist as plain files. No code runs, so it costs nothing however many people come.
   "name": "the-knock",
   "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "kartikmehra.me", "custom_domain": true }, { "pattern": "www.kartikmehra.me", "custom_domain": true }],
+  "workers_dev": true,
   "assets": { "directory": "./site/dist" }
 }
