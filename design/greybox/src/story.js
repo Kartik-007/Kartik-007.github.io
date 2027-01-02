@@ -1,11 +1,11 @@
 // Every word on screen, and the facts.
-// He tells it himself, looking back, to the light. "You" is always the visitor. The question asked at the window is answered at the very end. The whole script, with how to read it: ../script-narration.md
+// He tells it himself, looking back, to the light. "You" is always the visitor. The question asked at the window is answered by the picture at the end: the knock came from behind his own screen. The whole script, with how to read it: ../script-narration.md
 export const LINES = {
   dark: 'Put your headphones on.', heard: 'I was asleep when you knocked.',
   you: 'You were just a small light.', window: ['I only had one question.', 'Where did you come from?'], city: 'So I got up, and I followed you.',
   climb: 'I had never gone this far for an answer.', ship: ['Everything I knew was down there.', 'It looked so small.'], built: ['I built these.', 'Every one of them started with a question, too.'], leave: 'There was one place left to look.', water: 'And this is where the time went.', now: 'All of it led to the night you knocked.', curl: '',
   canyon: '', far: 'This is as far as I can go.', let: ['But you can go further.', 'Let go of me.'], asleep: ['That’s me.', 'I haven’t gone anywhere yet.'], wake: 'Wake me up.',
-  end: ['I only went because you knocked.', 'You only knocked because I went.', 'That one was for you.', 'Go and see what’s out there.'],
+  end: ['Go and see what’s out there.'],
 }
 // The controls. Move steers, a click chooses, press and hold goes faster, everywhere. In the years, circling makes time pass. See coach.js.
 // skill: what doing it once teaches for good. back: how often it may be up in one scene; after the first time small, and only when they are stuck. always: shown on every visit. must: the way on depends on it, so it comes back until it's done. wait: after how many seconds, when not the usual. ring: the move is also drawn large, above the words. secs: how long it stays.

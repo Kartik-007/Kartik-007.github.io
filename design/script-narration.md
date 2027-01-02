@@ -26,9 +26,9 @@ Approved on 1 January 2027 and in the film as on-screen lines (`LINES` in `greyb
 | 15 | After a pause, just before the knock prompt | Wake me up. |
 | 16 | He wakes and looks into the glass | *(no words)* |
 | 17 | He knocks back, then black | *(no words)* |
-| 18 | Black, the light draws half a circle | I only went because you knocked. |
-| 19 | It closes the circle | You only knocked because I went. |
-| 20 | Three knocks in the dark, evenly spaced, 0.9 seconds apart | That one was for you. |
+| 18 | Black, the light writes it by hand, in the middle of the screen | Thank you for watching |
+| 19 | The writing falls into one point of light | |
+| 20 | Three knocks, evenly spaced, 0.9 seconds apart; each one shows more stars | |
 | 21 | A breath later, under it | Go and see what's out there. |
 
 
